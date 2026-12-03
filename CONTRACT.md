@@ -55,7 +55,9 @@ imported, so Buf's `include_imports` does not produce `timestamp_type.ts`.
   (`user/v1/address.proto` → `user_v1_address_type`). A namespace import cannot
   collide when two files export the same type name.
 - External modules: `M<proto>=<module>`, same syntax as protoc-gen-go. Mapped
-  specifiers never get the relative import extension.
+  specifiers never get the relative import extension. The external module must
+  export every mapped type under the same name this contract would give it
+  (`Outer_Inner` for nested types); only the module specifier is replaced.
 - `import_extension=.js` replaces the `.ts` extension on relative imports only:
   `./user_type.ts` becomes `./user_type.js`, and `user.types.ts` becomes
   `user.types.js`. Package specifiers are untouched.

@@ -38,8 +38,8 @@ type Type struct {
 	// Message is set when Kind is KindMessage. It is nil for well-known types
 	// that are never generated, in which case WKT identifies the type.
 	Message *Message
-	// MapKey and MapValue are set when Kind is KindMap.
-	MapKey   *Type
+	// MapValue is set when Kind is KindMap. The key type is deliberately not
+	// retained: JSON object keys are always strings.
 	MapValue *Type
 	// WKT classifies a well-known type, which is inlined as a TS primitive.
 	WKT WKT

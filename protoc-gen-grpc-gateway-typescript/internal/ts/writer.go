@@ -19,27 +19,45 @@ type Import struct {
 type File struct {
 	header  string
 	imports map[string]*Import
+	// aliases maps an already assigned alias to the module that owns it, so two
+	// modules that fold to the same alias cannot emit duplicate bindings.
+	aliases map[string]string
 	body    strings.Builder
 	indent  int
 }
 
 // NewFile starts a generated file with the standard contract header.
 func NewFile(header string) *File {
-	return &File{header: header, imports: map[string]*Import{}}
+	return &File{
+		header:  header,
+		imports: map[string]*Import{},
+		aliases: map[string]string{},
+	}
 }
 
-// AddNamespaceImport records `import type * as alias from "module"`.
+// AddNamespaceImport records `import type * as alias from "module"` and returns
+// the alias actually assigned.
 //
 // Repeated calls for the same module are collapsed, which keeps output stable
-// when many fields reference the same external proto file. The alias is a pure
-// function of the proto path, so a repeated module always arrives with the same
-// alias; when two protos are mapped to one module via M, the first binding wins
-// deterministically because imports are written in sorted module order.
-func (f *File) AddNamespaceImport(module, alias string) {
-	if _, ok := f.imports[module]; ok {
-		return
+// when many fields reference the same external proto file. Two different proto
+// paths can fold to the same alias (`a.b/c.proto` and `a/b.c.proto` both become
+// `a_b_c_type`); the second module then gets a numeric suffix so the file keeps
+// compiling. Assignment follows first-use order, which is declaration order and
+// therefore deterministic.
+func (f *File) AddNamespaceImport(module, alias string) string {
+	if imp, ok := f.imports[module]; ok {
+		return imp.Alias
 	}
-	f.imports[module] = &Import{Module: module, Alias: alias}
+	unique := alias
+	for n := 2; ; n++ {
+		if owner, taken := f.aliases[unique]; !taken || owner == module {
+			break
+		}
+		unique = fmt.Sprintf("%s_%d", alias, n)
+	}
+	f.aliases[unique] = module
+	f.imports[module] = &Import{Module: module, Alias: unique}
+	return unique
 }
 
 // P writes one line at the current indent level. With no args the format string

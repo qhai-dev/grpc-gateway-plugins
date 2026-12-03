@@ -23,6 +23,10 @@ type BuildOptions struct {
 	// Queries lists fully qualified methods to treat as queries regardless of
 	// their HTTP method.
 	Queries map[string]bool
+	// SkipServices leaves Services empty. A types-only consumer has no use for
+	// them, and parsing google.api.http rules it never reads would turn an
+	// unrelated annotation error into a generation failure.
+	SkipServices bool
 }
 
 // Builder resolves protogen descriptors into an IR.
@@ -50,11 +54,14 @@ func NewBuilder(c *contract.Options, opts BuildOptions) *Builder {
 // reference a type from an imported proto, and that type still has to be named.
 // Only files that protogen marks for generation produce output.
 func (b *Builder) Build(gen *protogen.Plugin) (*IR, error) {
-	b.ir.Request = gen.Files
-
 	// Pass 1: create a File node for every proto file, so that a type can always
 	// name the file it belongs to regardless of request order.
-	files := make(map[protoreflect.FullName]*File, len(gen.Files))
+	//
+	// The index is keyed by proto path, not package: a package may span several
+	// files (google.type, google.api, and most business APIs do), and keying by
+	// package made every file in it share the last file node, so cross-file
+	// references resolved to the wrong proto or to the file itself.
+	files := make(map[string]*File, len(gen.Files))
 	for _, f := range gen.Files {
 		file := &File{
 			Proto:      f,
@@ -62,7 +69,7 @@ func (b *Builder) Build(gen *protogen.Plugin) (*IR, error) {
 			Package:    string(f.Desc.Package()),
 			OutputBase: contract.FileBase(f.Desc.Path()),
 		}
-		files[f.Desc.Package()] = file
+		files[f.Desc.Path()] = file
 		if f.Generate && !b.contract.SkipProto(f.Desc.Path()) {
 			b.ir.Files = append(b.ir.Files, file)
 		}
@@ -71,7 +78,7 @@ func (b *Builder) Build(gen *protogen.Plugin) (*IR, error) {
 	// Pass 2: index every message and enum before resolving any field, so a
 	// forward reference inside the same file resolves.
 	for _, f := range gen.Files {
-		file := files[f.Desc.Package()]
+		file := files[f.Desc.Path()]
 		for _, e := range f.Enums {
 			b.indexEnum(e, file, nil)
 		}
@@ -83,6 +90,9 @@ func (b *Builder) Build(gen *protogen.Plugin) (*IR, error) {
 	// Pass 3: fill in fields, services and bindings for generated files only.
 	for _, file := range b.ir.Files {
 		b.resolveFile(file)
+		if b.opts.SkipServices {
+			continue
+		}
 		if err := b.resolveServices(file); err != nil {
 			return nil, err
 		}
@@ -210,9 +220,10 @@ func (b *Builder) resolveMessage(pm *protogen.Message) *Message {
 // resolveType maps a field descriptor to a Type.
 func (b *Builder) resolveType(fd protoreflect.FieldDescriptor) *Type {
 	if fd.IsMap() {
+		// The key type never reaches the output: JSON object keys are always
+		// strings, so only the value type is resolved.
 		return &Type{
 			Kind:     KindMap,
-			MapKey:   b.resolveSingular(fd.MapKey()),
 			MapValue: b.resolveSingular(fd.MapValue()),
 		}
 	}
@@ -222,9 +233,8 @@ func (b *Builder) resolveType(fd protoreflect.FieldDescriptor) *Type {
 func (b *Builder) resolveSingular(fd protoreflect.FieldDescriptor) *Type {
 	switch fd.Kind() {
 	case protoreflect.EnumKind:
-		if IsNullValue(fd.Enum().FullName()) {
-			return &Type{Kind: KindScalar, Scalar: protoreflect.EnumKind, WKT: WKTValue}
-		}
+		// google.protobuf.NullValue also comes through here; the renderer turns
+		// it into the TypeScript null type by name.
 		return &Type{Kind: KindEnum, Enum: b.ir.LookupEnum(fd.Enum().FullName())}
 
 	case protoreflect.MessageKind, protoreflect.GroupKind:

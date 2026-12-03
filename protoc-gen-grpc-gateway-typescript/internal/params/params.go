@@ -33,14 +33,13 @@ func New(c *contract.Options, plugin Setter) *Params {
 }
 
 // Set is passed to protogen.Options as ParamFunc.
+//
+// protogen never routes M<proto>=<module> here: it intercepts every M parameter
+// itself (protogen.go, "default: if param[0] == 'M'"), so Run must record those
+// mappings from the raw request parameter via ApplyModuleMappings before
+// protogen.Options.New. Keeping the M parser out of Set makes that split
+// explicit: a mapping that only arrives here was a bug, not a feature.
 func (p *Params) Set(name, value string) error {
-	// M mappings are repeatable: the same name may appear many times with
-	// different values, so they never trip duplicate detection.
-	if len(name) > 1 && name[0] == 'M' {
-		_, err := p.contract.Set(name, value)
-		return err
-	}
-
 	if p.seen[name] {
 		// protogen concatenates flags from buf.gen.yaml, so a repeated
 		// non-repeatable parameter is a configuration mistake worth reporting.
@@ -64,14 +63,24 @@ func (p *Params) Set(name, value string) error {
 	return nil
 }
 
-// Apply parses a comma-separated parameter string, as protoc passes it.
-func (p *Params) Apply(parameter string) error {
+// ApplyModuleMappings records the user's M<proto>=<module> parameters from the
+// raw CodeGeneratorRequest parameter string. It must run before protogen parses
+// the request, because protogen consumes the mappings and never forwards them to
+// ParamFunc. Call it before request.Prepare so the synthetic M entries Prepare
+// adds for protos without option go_package are not mistaken for user mappings.
+//
+// M is repeatable, so the same proto may be mapped twice; the last value wins,
+// matching protoc-gen-go.
+func (p *Params) ApplyModuleMappings(parameter string) error {
 	for _, item := range strings.Split(parameter, ",") {
 		if item == "" {
 			continue
 		}
 		name, value, _ := strings.Cut(item, "=")
-		if err := p.Set(name, value); err != nil {
+		if len(name) < 2 || name[0] != 'M' {
+			continue
+		}
+		if _, err := p.contract.Set(name, value); err != nil {
 			return err
 		}
 	}

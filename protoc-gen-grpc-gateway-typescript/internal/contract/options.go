@@ -73,10 +73,13 @@ func (o *Options) Set(name, value string) (bool, error) {
 		// M<proto>=<module> is a repeatable mapping, same shape as protoc-gen-go.
 		if len(name) > 1 && name[0] == 'M' {
 			protoPath := name[1:]
-			if value == "" {
+			// protoc-gen-go allows "module;package-name"; a TypeScript module
+			// specifier has no package-name part, so it is dropped.
+			module, _, _ := strings.Cut(value, ";")
+			if module == "" {
 				return true, fmt.Errorf("M%s: module path must not be empty", protoPath)
 			}
-			o.ModuleMap[protoPath] = value
+			o.ModuleMap[protoPath] = module
 			return true, nil
 		}
 		return false, ErrUnknownParam

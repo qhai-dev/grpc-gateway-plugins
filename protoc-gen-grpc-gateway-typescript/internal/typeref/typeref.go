@@ -145,8 +145,11 @@ func (r *Renderer) scalar(t *ir.Type) string {
 		return "string"
 
 	case protoreflect.EnumKind:
-		// google.protobuf.NullValue is the only enum rendered without a name.
-		return "null"
+		// A bare enum kind without an IR enum node carries no name; the only
+		// scalar-shaped enum is NullValue, which the enum renderer handles. This
+		// path means the enum was lost, so say so instead of pretending it is
+		// null.
+		return "unknown"
 
 	default:
 		return "unknown"
@@ -171,7 +174,7 @@ func (r *Renderer) message(m *ir.Message) string {
 	if !ok {
 		return "unknown"
 	}
-	r.file.AddNamespaceImport(spec, alias)
+	alias = r.file.AddNamespaceImport(spec, alias)
 	return alias + "." + m.TSName
 }
 
@@ -181,7 +184,12 @@ func (r *Renderer) Message(m *ir.Message) string { return r.message(m) }
 
 // enum renders an enum reference.
 func (r *Renderer) enum(e *ir.Enum) string {
-	if e == nil || ir.IsNullValue(e.FullName) {
+	if e == nil {
+		// A lookup failure is a bug in the IR, not a null enum. Rendering
+		// `unknown` keeps the file compiling without claiming a wrong type.
+		return "unknown"
+	}
+	if ir.IsNullValue(e.FullName) {
 		return "null"
 	}
 	if name, ok := r.local[e.FullName]; ok {
@@ -194,7 +202,7 @@ func (r *Renderer) enum(e *ir.Enum) string {
 	if !ok {
 		return "unknown"
 	}
-	r.file.AddNamespaceImport(spec, alias)
+	alias = r.file.AddNamespaceImport(spec, alias)
 	return alias + "." + e.TSName
 }
 

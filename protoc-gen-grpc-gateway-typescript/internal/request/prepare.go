@@ -16,6 +16,10 @@ import (
 
 // Prepare mutates req so protogen can read it.
 //
+// It runs after the plugin has recorded the user's M<proto>=<module> mappings
+// from the raw parameter (protogen consumes M entries itself and never forwards
+// them), so a proto the user already mapped is left alone here.
+//
 // The synthesized imports never reach the generated TypeScript: the contract's
 // own `M` mappings are what the contract layer consults, and protogen's Go paths
 // are internal bookkeeping only.

@@ -63,6 +63,15 @@ set".
 
 Plus the shared contract parameters listed in `../CONTRACT.md`.
 
+`empty_files=skip` omits protos that declare no messages or enums; the default
+`emit` keeps a header-only file so Bazel can declare outputs ahead of time.
+
+For `M<proto>=<module>`, the external module must export each mapped type under
+the same TypeScript name this plugin would give it (`Outer_Inner` for nested
+types): imports are namespace-qualified (`x.TypeName`), and the mapping only
+replaces the module specifier, not the type names. Mappings are read from the
+raw request parameter before protogen sees (and consumes) them.
+
 ### Oneof
 
 The default form makes exclusivity a compile-time property:
@@ -82,6 +91,22 @@ worse than a slightly weaker type.
 `proto3 optional` creates a synthetic oneof that is *not* a business oneof, so an
 `optional string nickname = 1` stays `nickname?: string` and never becomes a
 union.
+
+## Protocol
+
+The response declares `FEATURE_PROTO3_OPTIONAL` and
+`FEATURE_SUPPORTS_EDITIONS`, with a supported edition range of proto2 through
+edition 2024. Edition files are generated directly: presence features are already
+resolved by `protoreflect`.
+
+User errors — unknown or invalid parameters, malformed descriptors, missing
+required annotations — are returned in `CodeGeneratorResponse.error` and the
+process exits 0, which is the protocol Buf and protoc expect for input errors.
+Only request/response plumbing failures (stdin unreadable, response
+unwritable) exit non-zero.
+
+The plugin resolves types only; it never parses `google.api.http` rules, so a
+malformed annotation on an RPC cannot fail a types-only run.
 
 ## Tests
 

@@ -13,9 +13,7 @@ import (
 
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/contract"
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/gen"
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/ir"
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/params"
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/request"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/plugin"
 )
 
 // update controls `go test -update`, which rewrites the golden files instead of
@@ -45,38 +43,35 @@ func loadRequest(t *testing.T, parameter string) *pluginpb.CodeGeneratorRequest 
 	}
 }
 
-// generate runs the real plugin pipeline: parse parameters, build the IR, render
-// every generated file. The returned map is keyed by output path.
-func generate(t *testing.T, parameter string, mutate func(*gen.Options)) map[string]string {
+// runRequest feeds a request through the real entry point: parameter parsing
+// (including M mappings), descriptor preparation, IR construction, rendering and
+// response assembly. No step of the production path is simulated.
+func runRequest(t *testing.T, req *pluginpb.CodeGeneratorRequest, parameter string, mutate func(*gen.Options)) *pluginpb.CodeGeneratorResponse {
 	t.Helper()
 
-	req := loadRequest(t, parameter)
-	request.Prepare(req)
-
+	req.Parameter = proto.String(parameter)
 	c := contract.DefaultOptions()
 	opts := gen.DefaultOptions()
 	if mutate != nil {
 		mutate(opts)
 	}
+	return plugin.Handle(req, c, opts, func(p *protogen.Plugin) error {
+		return gen.GenerateAll(p, c, opts)
+	})
+}
 
-	p, err := protogen.Options{ParamFunc: params.New(c, opts).Set}.New(req)
-	if err != nil {
-		t.Fatalf("protogen.New: %v", err)
+// generate runs the pipeline and fails the test on a generation error. The
+// returned map is keyed by output path.
+func generate(t *testing.T, parameter string, mutate func(*gen.Options)) map[string]string {
+	t.Helper()
+
+	resp := runRequest(t, loadRequest(t, parameter), parameter, mutate)
+	if got := resp.GetError(); got != "" {
+		t.Fatalf("generation failed: %s", got)
 	}
-
-	model, err := ir.NewBuilder(c, ir.BuildOptions{}).Build(p)
-	if err != nil {
-		t.Fatalf("building IR: %v", err)
-	}
-
-	generator := gen.New(c, opts)
 	out := map[string]string{}
-	for _, f := range model.Files {
-		content, err := generator.Generate(f)
-		if err != nil {
-			t.Fatalf("generating %s: %v", f.ProtoPath, err)
-		}
-		out[c.TypesFile(f.ProtoPath)] = content
+	for _, f := range resp.GetFile() {
+		out[f.GetName()] = f.GetContent()
 	}
 	return out
 }

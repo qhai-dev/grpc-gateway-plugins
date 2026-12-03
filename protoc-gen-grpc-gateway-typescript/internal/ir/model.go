@@ -16,8 +16,6 @@ import (
 type IR struct {
 	// Files holds only the files that are actually generated, in request order.
 	Files []*File
-	// Request has every file, generated or not, for cross-file type lookups.
-	Request []*protogen.File
 
 	messages map[protoreflect.FullName]*Message
 	enums    map[protoreflect.FullName]*Enum
@@ -36,6 +34,13 @@ type File struct {
 	Services []*Service
 
 	ir *IR
+}
+
+// IsEmpty reports whether the file declares no messages or enums. Nested
+// declarations cannot exist without a top-level message or enum, so checking the
+// top level is enough. Services are ignored: they produce no types.
+func (f *File) IsEmpty() bool {
+	return len(f.Messages) == 0 && len(f.Enums) == 0
 }
 
 // Message is a proto message with its TypeScript name resolved.
