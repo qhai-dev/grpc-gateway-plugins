@@ -1,0 +1,2 @@
+# Upstream's shared fetch runtime, generated next to widget.pb.ts.
+protoc-gen-grpc-gateway-ts/fetch.pb.ts
