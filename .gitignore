@@ -1,12 +1,3 @@
-# Build output of the plugin and the workspace scratch directory
+# Build output: make's scratch tree and the plugin binary built in the README
 .verify/
 bin/
-
-# Node
-node_modules/
-dist/
-*.log
-
-# Editor and OS noise
-.DS_Store
-Thumbs.db
