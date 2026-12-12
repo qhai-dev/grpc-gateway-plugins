@@ -1,9 +1,5 @@
 // Package typeref renders proto types as TypeScript type expressions and records
 // the namespace imports those expressions need.
-//
-// All three plugins share this renderer through the contract: the Axios and
-// React Query files must name types exactly as the types file declares them, or
-// the generated SDK will not compile.
 package typeref
 
 import (
@@ -25,8 +21,7 @@ type Renderer struct {
 	// it corresponds to are rendered through the local-name table.
 	currentProto string
 	// local maps a proto type name to the TypeScript name declared in the types
-	// file of the same proto. In a types file that is every declaration; in an
-	// Axios or React Query file it is empty, because those files declare no types.
+	// file of the same proto.
 	local map[protoreflect.FullName]string
 	// NeedJSON records that a JsonValue alias must be emitted in the file.
 	NeedJSON bool

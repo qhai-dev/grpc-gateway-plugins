@@ -19,16 +19,6 @@ func (o *Options) TypesFile(protoPath string) string {
 	return FileBase(protoPath) + o.TypesSuffix
 }
 
-// ApiFile returns the generated Axios file path for a proto path.
-func (o *Options) ApiFile(protoPath string) string {
-	return FileBase(protoPath) + o.ApiSuffix
-}
-
-// QueryFile returns the generated React Query file path for a proto path.
-func (o *Options) QueryFile(protoPath string) string {
-	return FileBase(protoPath) + o.QuerySuffix
-}
-
 // TypesImportPath returns the module specifier and namespace alias used to
 // import the generated types file for targetProto from the file at sourceProto.
 //
@@ -45,24 +35,6 @@ func (o *Options) TypesImportPath(sourceProto, targetProto string) (spec, alias 
 		return module, alias, true
 	}
 	return o.relativeImport(sourceProto, o.TypesFile(targetProto)), alias, true
-}
-
-// ApiImportPath returns the module specifier and namespace alias used to import
-// the generated Axios file for targetProto from the file at sourceProto.
-func (o *Options) ApiImportPath(sourceProto, targetProto string) (spec, alias string, ok bool) {
-	if o.SkipProto(targetProto) {
-		return "", "", false
-	}
-	return o.relativeImport(sourceProto, o.ApiFile(targetProto)), ImportAlias(targetProto, o.ApiSuffix), true
-}
-
-// QueryImportPath returns the module specifier and namespace alias used to import
-// the generated React Query file for targetProto.
-func (o *Options) QueryImportPath(sourceProto, targetProto string) (spec, alias string, ok bool) {
-	if o.SkipProto(targetProto) {
-		return "", "", false
-	}
-	return o.relativeImport(sourceProto, o.QueryFile(targetProto)), ImportAlias(targetProto, o.QuerySuffix), true
 }
 
 // relativeImport builds a relative module specifier.

@@ -1,6 +1,5 @@
-// Package contract holds the generation contract shared by the three plugins:
-// file naming, import paths, field naming and the parameters that must be
-// configured identically on all three binaries.
+// Package contract holds the generation contract for the types plugin: file
+// naming, import paths, field naming and the parameters that shape them.
 package contract
 
 import (
@@ -16,14 +15,10 @@ const ContractVersion = "v1"
 // calling plugin can try its own parameters before failing.
 var ErrUnknownParam = errors.New("unknown parameter")
 
-// Options are the contract parameters. The design document (docs/v1.md §9.1)
-// requires every plugin to accept the full set, even when a plugin only uses a
-// subset: a suffix changed on one plugin alone would break the imports the other
-// two generate.
+// Options are the contract parameters. They control the names and import
+// specifiers of the generated types file.
 type Options struct {
 	TypesSuffix         string
-	ApiSuffix           string
-	QuerySuffix         string
 	ImportExtension     string
 	UseProtoNames       bool
 	EmptyFiles          string
@@ -36,8 +31,6 @@ type Options struct {
 func DefaultOptions() *Options {
 	return &Options{
 		TypesSuffix:         "_type.ts",
-		ApiSuffix:           "_api.ts",
-		QuerySuffix:         "_react_query.ts",
 		EmptyFiles:          "emit",
 		LongType:            "string",
 		NestedNameSeparator: "_",
@@ -51,10 +44,6 @@ func (o *Options) Set(name, value string) (bool, error) {
 	switch name {
 	case "types_suffix":
 		o.TypesSuffix = value
-	case "api_suffix":
-		o.ApiSuffix = value
-	case "query_suffix":
-		o.QuerySuffix = value
 	case "import_extension":
 		o.ImportExtension = value
 	case "use_proto_names":
@@ -91,8 +80,6 @@ func (o *Options) Set(name, value string) (bool, error) {
 func (o *Options) Validate() error {
 	for _, s := range []struct{ name, value string }{
 		{"types_suffix", o.TypesSuffix},
-		{"api_suffix", o.ApiSuffix},
-		{"query_suffix", o.QuerySuffix},
 	} {
 		if s.value == "" {
 			return fmt.Errorf("%s must not be empty", s.name)

@@ -4,16 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"google.golang.org/genproto/googleapis/api/annotations"
-	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/pluginpb"
-
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/contract"
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/gen"
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/ir"
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/plugin"
 )
 
 // emptyAndFullRequest has one proto that declares nothing and one that declares
@@ -147,61 +140,5 @@ func TestNullValueRendersAsNull(t *testing.T) {
 	userTS := generateFromRequest(t, req, "")["user/v1/user_type.ts"]
 	if !strings.Contains(userTS, "explicitNull?: null;") {
 		t.Errorf("NullValue must map to null:\n%s", userTS)
-	}
-}
-
-// breakGetUserRule replaces GetUser's HTTP annotation with an empty rule, which
-// the httprule parser rejects because it names no method or path.
-func breakGetUserRule(t *testing.T, req *pluginpb.CodeGeneratorRequest) {
-	t.Helper()
-
-	for _, fd := range req.GetProtoFile() {
-		if fd.GetName() != "user/v1/user.proto" {
-			continue
-		}
-		for _, svc := range fd.GetService() {
-			for _, m := range svc.GetMethod() {
-				if m.GetName() != "GetUser" {
-					continue
-				}
-				opts := &descriptorpb.MethodOptions{}
-				proto.SetExtension(opts, annotations.E_Http, &annotations.HttpRule{})
-				m.Options = opts
-				return
-			}
-		}
-	}
-	t.Fatal("GetUser method not found in fixture")
-}
-
-// TestTypesPluginDoesNotResolveServices is the §3.3 regression guard: a broken
-// google.api.http annotation on an RPC must not fail a types-only run.
-func TestTypesPluginDoesNotResolveServices(t *testing.T) {
-	req := loadRequest(t, "")
-	breakGetUserRule(t, req)
-
-	resp := runRequest(t, req, "", nil)
-	if got := resp.GetError(); got != "" {
-		t.Fatalf("types generation must ignore service annotations, got: %s", got)
-	}
-	if len(resp.GetFile()) == 0 {
-		t.Error("expected generated files")
-	}
-}
-
-// TestBrokenHTTPRuleFailsWhenServicesAreResolved proves the previous test is
-// meaningful: with services enabled the same request does fail.
-func TestBrokenHTTPRuleFailsWhenServicesAreResolved(t *testing.T) {
-	req := loadRequest(t, "")
-	breakGetUserRule(t, req)
-
-	c := contract.DefaultOptions()
-	opts := gen.DefaultOptions()
-	resp := plugin.Handle(req, c, opts, func(p *protogen.Plugin) error {
-		_, err := ir.NewBuilder(c, ir.BuildOptions{}).Build(p)
-		return err
-	})
-	if !strings.Contains(resp.GetError(), "has no method/path pattern") {
-		t.Fatalf("expected the http rule error with services enabled, got: %q", resp.GetError())
 	}
 }

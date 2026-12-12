@@ -15,7 +15,7 @@ import (
 
 const pluginName = "protoc-gen-grpc-gateway-typescript"
 
-// Options are the plugin-specific parameters (docs/v1.md §9.2).
+// Options are the plugin-specific rendering parameters.
 type Options struct {
 	EnumStyle   string // union | const | enum
 	OneofStyle  string // union | flat

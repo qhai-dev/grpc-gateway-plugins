@@ -1,4 +1,4 @@
-// Package params parses protoc plugin parameters for all three plugins.
+// Package params parses protoc plugin parameters for the types generator.
 //
 // The package lives in its own directory so the plugin binaries and their tests
 // share exactly one parsing path: a parameter that is accepted in a test but

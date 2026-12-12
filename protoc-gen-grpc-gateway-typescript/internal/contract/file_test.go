@@ -20,19 +20,11 @@ func TestOutputFiles(t *testing.T) {
 	if got := o.TypesFile("user/v1/user.proto"); got != "user/v1/user_type.ts" {
 		t.Errorf("TypesFile = %q", got)
 	}
-	if got := o.ApiFile("user/v1/user.proto"); got != "user/v1/user_api.ts" {
-		t.Errorf("ApiFile = %q", got)
-	}
-	if got := o.QueryFile("user/v1/user.proto"); got != "user/v1/user_react_query.ts" {
-		t.Errorf("QueryFile = %q", got)
-	}
 }
 
 func TestCustomSuffixes(t *testing.T) {
 	o := DefaultOptions()
 	o.TypesSuffix = ".types.ts"
-	o.ApiSuffix = ".client.ts"
-	o.QuerySuffix = ".queries.ts"
 
 	if got := o.TypesFile("user/v1/user.proto"); got != "user/v1/user.types.ts" {
 		t.Errorf("TypesFile = %q", got)
@@ -141,42 +133,11 @@ func TestOptionsRejectBadSuffix(t *testing.T) {
 }
 
 func TestOptionsRejectBigint(t *testing.T) {
-	// bigint breaks React Query query keys, so it is deliberately not accepted.
+	// JSON has no bigint representation, so 64-bit integers are string or number.
 	o := DefaultOptions()
 	o.LongType = "bigint"
 	if err := o.Validate(); err == nil {
 		t.Error("expected an error for long_type=bigint")
-	}
-}
-
-func TestLowerCamel(t *testing.T) {
-	cases := []struct{ in, want string }{
-		{"GetUser", "getUser"},
-		{"ListUsers", "listUsers"},
-		{"UserService", "userService"},
-		{"ID", "id"},
-		{"URLs", "urls"},
-		{"ListURLs", "listURLs"},
-	}
-	for _, c := range cases {
-		if got := LowerCamel(c.in); got != c.want {
-			t.Errorf("LowerCamel(%q) = %q, want %q", c.in, got, c.want)
-		}
-	}
-}
-
-func TestHookAndClientNames(t *testing.T) {
-	if got := ClientName("UserService"); got != "UserServiceClient" {
-		t.Errorf("ClientName = %q", got)
-	}
-	if got := HookName("getUser"); got != "useGetUser" {
-		t.Errorf("HookName = %q", got)
-	}
-	if got := HookName("getUserBinding2"); got != "useGetUserBinding2" {
-		t.Errorf("HookName = %q", got)
-	}
-	if got := KeysName("UserService"); got != "userServiceKeys" {
-		t.Errorf("KeysName = %q", got)
 	}
 }
 

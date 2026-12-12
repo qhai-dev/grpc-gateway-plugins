@@ -5,7 +5,7 @@ Generates TypeScript types from protobuf messages and enums.
 Emits `<base>_type.ts` for each proto in `file_to_generate`, where `<base>` is the
 proto path without `.proto`: `user/v1/user.proto` → `user/v1/user_type.ts`.
 
-This plugin implements the shared contract in [`../CONTRACT.md`](../CONTRACT.md).
+This plugin implements the types contract in [`../CONTRACT.md`](../CONTRACT.md).
 Well-known types are inlined as TypeScript primitives, and `google/protobuf/*`
 is never generated, even when Buf runs with `include_imports`.
 
@@ -83,10 +83,24 @@ export type Payment =
   | { cash: Cash; card?: never; bank?: never };
 ```
 
-`request.payment = { card, bank }` is a type error. A message with several
-oneofs needs the cartesian product; past 64 arms the generator falls back to flat
-optional members and says so in a comment, because 27 arms of `?: never` are
-worse than a slightly weaker type.
+`request.payment = { card, bank }` is a type error.
+
+A message with several oneofs does not use a cartesian product. Each group is a
+union with its own all-unset arm, and the groups are intersected, so a member of
+one group may be set while another stays unset and `{}` is valid:
+
+```ts
+export type Multi =
+  | { a1: string; a2?: never }
+  | { a2: string; a1?: never }
+  | { a1?: never; a2?: never };
+// two groups: (A | unset) & (B | unset)
+```
+
+Output grows with the number of members, not their product. `oneof_style=flat`
+emits plain optional members instead.
+
+A single-member oneof is a plain optional property, with no union.
 
 `proto3 optional` creates a synthetic oneof that is *not* a business oneof, so an
 `optional string nickname = 1` stays `nickname?: string` and never becomes a

@@ -9,30 +9,11 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/contract"
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/httprule"
 )
-
-// BuildOptions tunes IR construction.
-type BuildOptions struct {
-	// AdditionalBindings is "ignore" or "methods".
-	AdditionalBindings string
-	// StrictHTTP errors on methods without a google.api.http rule.
-	StrictHTTP bool
-	// Streaming is "ignore" or "error".
-	Streaming string
-	// Queries lists fully qualified methods to treat as queries regardless of
-	// their HTTP method.
-	Queries map[string]bool
-	// SkipServices leaves Services empty. A types-only consumer has no use for
-	// them, and parsing google.api.http rules it never reads would turn an
-	// unrelated annotation error into a generation failure.
-	SkipServices bool
-}
 
 // Builder resolves protogen descriptors into an IR.
 type Builder struct {
 	contract *contract.Options
-	opts     BuildOptions
 	ir       *IR
 
 	// generated marks the files that will produce output. A name collision only
@@ -46,10 +27,9 @@ type Builder struct {
 }
 
 // NewBuilder starts a builder.
-func NewBuilder(c *contract.Options, opts BuildOptions) *Builder {
+func NewBuilder(c *contract.Options) *Builder {
 	return &Builder{
 		contract:  c,
-		opts:      opts,
 		generated: map[*File]bool{},
 		names:     map[*File]map[string]protoreflect.FullName{},
 		ir: &IR{
@@ -102,15 +82,9 @@ func (b *Builder) Build(gen *protogen.Plugin) (*IR, error) {
 		return nil, b.err
 	}
 
-	// Pass 3: fill in fields, services and bindings for generated files only.
+	// Pass 3: fill in fields for generated files only.
 	for _, file := range b.ir.Files {
 		b.resolveFile(file)
-		if b.opts.SkipServices {
-			continue
-		}
-		if err := b.resolveServices(file); err != nil {
-			return nil, err
-		}
 	}
 
 	return b.ir, nil
@@ -166,8 +140,8 @@ func (b *Builder) indexMessage(pm *protogen.Message, file *File, scope []string)
 // Folding nesting into a name is not injective: Outer.Inner and the top-level
 // Outer_Inner both become Outer_Inner, and the emitted file would contain two
 // declarations with one name, which TypeScript rejects (TS2300). Silently
-// renaming one of them would make the three generators disagree about the
-// contract, so generation stops and asks for a rename instead.
+// renaming one of them would silently change the contract, so generation stops
+// and asks for a rename instead.
 func (b *Builder) reserve(file *File, tsName string, fullName protoreflect.FullName) {
 	if b.err != nil {
 		return
@@ -296,154 +270,4 @@ func (b *Builder) resolveSingular(fd protoreflect.FieldDescriptor) *Type {
 	default:
 		return &Type{Kind: KindScalar, Scalar: fd.Kind()}
 	}
-}
-
-// resolveServices builds every service, method and binding of a generated file.
-func (b *Builder) resolveServices(file *File) error {
-	used := map[string]int{}
-
-	for _, ps := range file.Proto.Services {
-		svc := &Service{
-			Name:       string(ps.Desc.Name()),
-			Comment:    string(ps.Comments.Leading),
-			ClientName: contract.ClientName(string(ps.Desc.Name())),
-			ClientVar:  contract.ClientVarName(string(ps.Desc.Name())),
-			KeysName:   contract.KeysName(string(ps.Desc.Name())),
-			Proto:      ps,
-		}
-		for _, pm := range ps.Methods {
-			m, err := b.buildMethod(pm, used)
-			if err != nil {
-				return fmt.Errorf("%s: %w", pm.Desc.FullName(), err)
-			}
-			svc.Methods = append(svc.Methods, m)
-		}
-		file.Services = append(file.Services, svc)
-	}
-	return nil
-}
-
-func (b *Builder) buildMethod(pm *protogen.Method, used map[string]int) (*Method, error) {
-	m := &Method{
-		Name:      string(pm.Desc.Name()),
-		Comment:   string(pm.Comments.Leading),
-		Input:     b.ir.LookupMessage(pm.Input.Desc.FullName()),
-		Output:    b.ir.LookupMessage(pm.Output.Desc.FullName()),
-		Streaming: pm.Desc.IsStreamingClient() || pm.Desc.IsStreamingServer(),
-		Proto:     pm,
-	}
-
-	base := contract.LowerCamel(string(pm.Desc.Name()))
-
-	if m.Streaming {
-		if b.opts.Streaming == "error" {
-			return nil, fmt.Errorf("streaming RPCs are not supported in v1 (streaming=error)")
-		}
-		m.SkipReason = "streaming RPC: not supported in v1"
-		m.ClientName = uniqueName(base, used)
-		m.HookName = contract.HookName(m.ClientName)
-		return m, nil
-	}
-
-	rules, err := httprule.Rules(pm.Desc)
-	if err != nil {
-		return nil, err
-	}
-	if len(rules) == 0 {
-		if b.opts.StrictHTTP {
-			return nil, fmt.Errorf("missing google.api.http annotation (strict_http=true)")
-		}
-		m.SkipReason = "no google.api.http annotation"
-		m.ClientName = uniqueName(base, used)
-		m.HookName = contract.HookName(m.ClientName)
-		return m, nil
-	}
-
-	limit := len(rules)
-	if b.opts.AdditionalBindings != "methods" {
-		limit = 1
-	}
-
-	for i := 0; i < limit; i++ {
-		rule := rules[i]
-		name := base
-		if i > 0 {
-			name = fmt.Sprintf("%sBinding%d", base, i+1)
-		}
-		name = uniqueName(name, used)
-
-		binding := &Binding{
-			HTTPMethod:   rule.Method,
-			Template:     rule.Template,
-			ResponseBody: rule.ResponseBody,
-			IsPrimary:    i == 0,
-			ClientName:   name,
-			HookName:     contract.HookName(name),
-			BodyAll:      rule.Body.IsRoot(),
-		}
-		if !binding.BodyAll {
-			binding.Body = rule.Body
-		}
-
-		leaves, err := httprule.QueryLeaves(
-			pm.Desc.Input(), rule.Template.BoundPaths(), rule.Body, binding.BodyAll,
-		)
-		if err != nil {
-			return nil, err
-		}
-		for _, leaf := range leaves {
-			if leaf.SkipReason != "" {
-				// The gateway cannot parse this leaf from a query parameter, so
-				// emitting it would produce a runtime 400. Leaving it out is the
-				// only correct choice.
-				continue
-			}
-			binding.QueryFields = append(binding.QueryFields, b.buildQueryField(pm.Desc.Input(), leaf))
-		}
-
-		m.Bindings = append(m.Bindings, binding)
-	}
-
-	m.ClientName = m.Bindings[0].ClientName
-	m.HookName = m.Bindings[0].HookName
-	return m, nil
-}
-
-func (b *Builder) buildQueryField(root protoreflect.MessageDescriptor, leaf httprule.Leaf) *QueryField {
-	qf := &QueryField{
-		Path:       leaf.Path,
-		IsRepeated: leaf.Field.IsList(),
-		IsMap:      leaf.Field.IsMap(),
-		Leaf:       b.resolveType(leaf.Field),
-	}
-	qf.Field = &Field{
-		Name:      b.contract.FieldName(leaf.Field.JSONName(), string(leaf.Field.Name())),
-		ProtoName: string(leaf.Field.Name()),
-		JSONName:  leaf.Field.JSONName(),
-		Type:      qf.Leaf,
-	}
-
-	current := root
-	for _, segment := range leaf.Path {
-		fd := current.Fields().ByName(protoreflect.Name(segment))
-		if fd == nil {
-			qf.Access = append(qf.Access, segment)
-			continue
-		}
-		qf.Access = append(qf.Access, b.contract.FieldName(fd.JSONName(), string(fd.Name())))
-		if fd.Message() != nil && !fd.IsList() {
-			current = fd.Message()
-		}
-	}
-	return qf
-}
-
-// uniqueName keeps exported names unique inside one generated module, because
-// every service of a file lands in the same file.
-func uniqueName(name string, used map[string]int) string {
-	used[name]++
-	if used[name] == 1 {
-		return name
-	}
-	return fmt.Sprintf("%s%d", name, used[name])
 }

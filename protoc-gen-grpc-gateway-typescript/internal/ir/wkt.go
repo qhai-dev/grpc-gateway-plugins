@@ -4,7 +4,7 @@ import "google.golang.org/protobuf/reflect/protoreflect"
 
 // WKT classifies a well-known type. Well-known types are inlined as TypeScript
 // primitives: no file is generated for google/protobuf/*.proto and no import is
-// emitted for them (docs/v1.md §3.5).
+// emitted for them.
 type WKT int
 
 const (

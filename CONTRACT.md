@@ -1,36 +1,47 @@
-# Shared contract, in one place.
+# The types contract, in one place
 
-The three generators must agree on four things or the generated SDK will not
-compile. These are the rules every plugin implements, defined in `docs/v1.md`
-(v1.1) and verified by the tests in each project.
+`protoc-gen-grpc-gateway-typescript` turns protobuf descriptors into TypeScript
+type declarations that describe the **JSON form** grpc-gateway sends and
+accepts. This file defines that contract: file naming, field names, type names,
+the type mapping, imports and parameters. The golden tests in
+`protoc-gen-grpc-gateway-typescript/internal/gen` assert it.
+
+Nothing here describes a transport. The plugin never reads `google.api.http`
+annotations and never inspects services; a future client generator will consume
+the same types through an application-supplied `HttpClient` interface.
+
+## Files
 
 | Rule | Value |
 | --- | --- |
-| Types file | `<base>_type.ts` |
-| Axios file | `<base>_api.ts` |
-| React Query file | `<base>_react_query.ts` |
+| Output | `<base>_type.ts` |
 | `<base>` | proto path with `.proto` removed, e.g. `user/v1/user` |
-| File naming is per `file_to_generate` | every proto listed produces all three files |
-| Empty files | still emitted with a header, so Bazel can declare outputs ahead of time |
+| Which protos | exactly those in `file_to_generate`; imports are never generated |
+| Empty files | emitted with a header by default, so Bazel can declare outputs ahead of time; `empty_files=skip` omits them |
+| Well-known types | `google/protobuf/*.proto` is never generated, even under Buf's `include_imports` |
+
+The generated header carries `// @grpc-gateway-typescript-contract: v1`, the
+source proto path, and `DO NOT EDIT`.
 
 ## Field names
 
-`json_name` (lowerCamelCase) by default, to match protojson. `use_proto_names=true`
-switches to proto field names, and must be set identically on all three plugins
-because the gateway's response field names depend on its own marshaler setting.
+`json_name` (lowerCamelCase) by default, because that is what protojson puts on
+the wire. `use_proto_names=true` switches to the proto field name, for gateways
+whose marshaler uses `OrigName`.
+
+All singular fields are optional (`?:`). In the JSON form this contract speaks,
+an unset scalar and a zero scalar are both absent, so the type cannot promise
+presence. `proto3 optional` is not special: it is still `?:`.
 
 ## Type names
 
 Nesting folds into the name with `nested_name_separator` (`Outer.Inner` →
-`Outer_Inner`). The mapping must stay injective within one generated file: if two
-proto types would share a TypeScript name — a nested `Outer.Inner` and a
-top-level `Outer_Inner`, say — generation fails and asks for a rename rather than
-emitting duplicate declarations.
+`Outer_Inner`). The mapping must stay **injective within one generated file**: if
+two proto types would share a TypeScript name — a nested `Outer.Inner` and a
+top-level `Outer_Inner`, say — generation fails and asks for a rename instead of
+emitting duplicate declarations that TypeScript rejects with TS2300.
 
 ## Type mapping
-
-Defined once in `internal/typeref`, used by all three plugins, so the Axios and
-React Query files always name types exactly as the types file declares them.
 
 | Proto | TypeScript |
 | --- | --- |
@@ -38,7 +49,7 @@ React Query files always name types exactly as the types file declares them.
 | `int64`, `uint64`, `sint64`, `fixed64`, `sfixed64` | `string` (protojson; `long_type=number` opts out) |
 | `bool` | `boolean` |
 | `string`, `bytes` | `string` (`bytes` is base64, as in protojson) |
-| `enum` | string literal union |
+| `enum` | string literal union (or `const`/`enum` with `enum_style`) |
 | `map<K,V>` | `Record<string, V>` — JSON keys are always strings |
 | `repeated T` | `T[]` |
 | `google.protobuf.Timestamp` | `string` (RFC3339) |
@@ -52,8 +63,39 @@ React Query files always name types exactly as the types file declares them.
 | `google.protobuf.*Value` | `T \| null` |
 | `google.protobuf.NullValue` | `null` |
 
-Well-known types are inlined; `google/protobuf/*.proto` is never generated or
-imported, so Buf's `include_imports` does not produce `timestamp_type.ts`.
+`long_type=bigint` is not offered: `JSON.stringify` throws on a `BigInt`.
+
+### Oneof
+
+`oneof_style=union` (default) emits one union per oneof and **intersects the
+groups**. Each group carries its own all-unset arm, so a member of one group may
+be set while another stays unset, and `{}` is valid; members of the same group
+stay mutually exclusive.
+
+```ts
+export type Payment =
+  | { card: Card; bank?: never; cash?: never }
+  | { bank: Bank; card?: never; cash?: never }
+  | { cash: Cash; card?: never; bank?: never };
+
+// two groups: (A | A-unset) & (B | B-unset), never a cartesian product
+export type Multi = (
+  | { a1: string; a2?: never }
+  | { a2: string; a1?: never }
+  | { a1?: never; a2?: never }
+) & (
+  | { b1: number; b2?: never }
+  | { b2: number; b1?: never }
+  | { b1?: never; b2?: never }
+);
+```
+
+`request.payment = { card, bank }` is a type error. Output grows with the number
+of members, not their product. A single-member oneof is a plain optional
+property. `oneof_style=flat` emits plain optional members instead.
+
+A synthetic oneof from `proto3 optional` is not a business oneof and never
+becomes a union.
 
 ## Imports
 
@@ -70,69 +112,34 @@ imported, so Buf's `include_imports` does not produce `timestamp_type.ts`.
   `./user_type.ts` becomes `./user_type.js`, and `user.types.ts` becomes
   `user.types.js`. Package specifiers are untouched.
 
-## HTTP semantics
-
-These follow grpc-gateway's own runtime, not a guess:
-
-- **Path**: a single-segment variable is `encodeURIComponent(String(value))`. A
-  multi-segment variable (`{name=shippers/*}`, `{path=**}`) is encoded per
-  segment, because the gateway matches its slashes as separators; encoding them
-  would produce `shippers%2F123` and miss the route.
-- **Presence**: only `== null` marks a value missing. `0`, `false` and `""` are
-  legitimate and are sent.
-- **Query**: built explicitly into a `URLSearchParams`, never `params: request`.
-  Repeated fields repeat the parameter name; maps use `name[key]=value`; nested
-  messages use dotted names. Path-bound fields and body-covered fields are
-  excluded, together with their descendants.
-- **`body`**: `""` sends nothing, `"*"` sends the request, `"a.b"` sends
-  `request.a?.b`.
-- **`response_body`**: the gateway marshals only that field as the whole HTTP
-  body, so the response type is the field's type and there is nothing to unwrap.
+Every import is `import type`: nothing generated here exists at runtime.
 
 ## Parameters
 
-Every plugin accepts the whole shared set, even though it uses only part of it.
-
 | Parameter | Default | Meaning |
 | --- | --- | --- |
-| `types_suffix` | `_type.ts` | types file suffix |
-| `api_suffix` | `_api.ts` | Axios file suffix |
-| `query_suffix` | `_react_query.ts` | React Query file suffix |
+| `types_suffix` | `_type.ts` | output suffix |
 | `import_extension` | (empty) | extension appended to relative imports |
 | `use_proto_names` | `false` | use proto field names |
 | `empty_files` | `emit` | `emit` or `skip` |
-| `M<proto>=<module>` | none | external type module mapping, repeatable |
 | `long_type` | `string` | `string` or `number` |
 | `nested_name_separator` | `_` | `Outer_Inner` separator |
+| `M<proto>=<module>` | none | external type module mapping, repeatable |
+| `enum_style` | `union` | `union`, `const` or `enum` |
+| `oneof_style` | `union` | `union` or `flat` |
+| `emit_comments` | `true` | render proto leading comments as JSDoc |
 
-Plugin 1 also takes `enum_style` (`union`/`const`/`enum`), `oneof_style`
-(`union`/`flat`) and `emit_comments`.
+Unknown parameters, malformed values and duplicate non-repeatable parameters are
+reported as generation errors. Repeated `M` entries are allowed; the last wins,
+matching protoc-gen-go.
 
-Plugin 2 also takes `client_style` (`class`/`functions`), `additional_bindings`
-(`ignore`/`methods`), `strict_http` and `streaming` (`ignore`/`error`).
+## Protocol
 
-Plugin 3 also takes `hook_prefix` (`none`/`service`), `request_optional`,
-`queries` (comma-separated fully qualified methods to treat as queries) and
-`additional_bindings`, which must match plugin 2.
+The response declares `FEATURE_PROTO3_OPTIONAL` and
+`FEATURE_SUPPORTS_EDITIONS`, with a supported range of proto2 through edition
+2024. Edition files are read through `protoreflect`, which already resolves
+presence features.
 
-## Deliberate departures from `docs/v1.md`
-
-Two documented behaviours do not match grpc-gateway, and the implementation
-follows the gateway:
-
-1. **`response_body`** (§4.10) is described as unwrapping `response.data.user`.
-   The gateway's generated `XXX_ResponseBody()` returns the field and
-   `ForwardResponseMessage` marshals that return value as the entire body, so the
-   HTTP body is already the field value. The generated client therefore uses the
-   field's type as the axios generic and returns `response.data` unchanged.
-2. **`long_type=bigint`** is excluded, as the document requires: `JSON.stringify`
-   throws on a `BigInt`, which would break every React Query key.
-
-One documented behaviour is implemented differently on purpose:
-
-3. **`oneof_style=union`** emits one union per oneof and intersects the groups,
-   instead of a cartesian product. Each group carries its own all-unset arm, so a
-   member of one group may be set while another stays unset, and `{}` is valid;
-   members of the same group stay mutually exclusive. A single-member oneof is a
-   plain optional property. The output grows with the number of members, not their
-   product.
+User errors — bad parameters, malformed descriptors, duplicate type names — go
+into `CodeGeneratorResponse.error` and the process exits 0, which is what Buf
+and protoc expect. Only request/response plumbing failures exit non-zero.

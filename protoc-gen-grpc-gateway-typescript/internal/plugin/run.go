@@ -22,8 +22,7 @@ type OptionSetter = params.Setter
 
 // supportedFeatures are the protocol features this generator implements:
 // proto3 optional fields and Protobuf Editions. Without the editions bit protoc
-// and Buf refuse every file written with `edition = "..."`
-// (docs/v1.md §6.6, docs/buf-plugin-guide-review.md §3.1).
+// and Buf refuse every file written with `edition = "..."`.
 func supportedFeatures() uint64 {
 	return uint64(
 		pluginpb.CodeGeneratorResponse_FEATURE_PROTO3_OPTIONAL |

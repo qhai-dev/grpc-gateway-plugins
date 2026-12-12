@@ -21,7 +21,7 @@ func TestAddNamespaceImportCollapsesRepeatedModule(t *testing.T) {
 }
 
 // TestAddNamespaceImportResolvesAliasCollisions covers the folding hazard called
-// out in docs/buf-plugin-guide-review.md §4.2: a.b/c.proto and a/b.c.proto both
+// out in docs/archive/buf-plugin-guide-review.md §4.2: a.b/c.proto and a/b.c.proto both
 // fold to a_b_c_type, and duplicate bindings would not compile.
 func TestAddNamespaceImportResolvesAliasCollisions(t *testing.T) {
 	f := NewFile("// header\n")
