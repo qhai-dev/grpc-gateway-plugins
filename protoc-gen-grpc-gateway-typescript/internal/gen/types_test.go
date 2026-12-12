@@ -14,9 +14,9 @@ func TestGoldenTypes(t *testing.T) {
 	checkGolden(t, "common_v1_address_type.ts", out["common/v1/address_type.ts"])
 }
 
-// TestTypeMappingMatrix asserts every row of the mapping table in CONTRACT.md
-// individually, so a regression names the row instead of showing up as one
-// large golden diff.
+// TestTypeMappingMatrix asserts every row of the mapping table documented in
+// the plugin README individually, so a regression names the row instead of
+// showing up as one large golden diff.
 func TestTypeMappingMatrix(t *testing.T) {
 	user := generate(t, "", nil)["user/v1/user_type.ts"]
 

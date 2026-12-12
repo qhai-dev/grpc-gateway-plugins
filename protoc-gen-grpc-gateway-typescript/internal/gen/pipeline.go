@@ -25,7 +25,7 @@ func goImportPath() protogen.GoImportPath {
 //
 // With empty_files=skip, protos that declare no messages or enums produce no
 // output at all; the default emit keeps a header-only file so Bazel can declare
-// outputs ahead of time (CONTRACT.md).
+// outputs ahead of time.
 func GenerateAll(p *protogen.Plugin, c *contract.Options, opts *Options) error {
 	if err := opts.Validate(); err != nil {
 		return err

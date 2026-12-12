@@ -5,7 +5,6 @@ Generates TypeScript types from protobuf messages and enums.
 Emits `<base>_type.ts` for each proto in `file_to_generate`, where `<base>` is the
 proto path without `.proto`: `user/v1/user.proto` → `user/v1/user_type.ts`.
 
-This plugin implements the types contract in [`../CONTRACT.md`](../CONTRACT.md).
 Well-known types are inlined as TypeScript primitives, and `google/protobuf/*`
 is never generated, even when Buf runs with `include_imports`.
 
@@ -60,8 +59,6 @@ set".
 | `oneof_style` | `union` | `union` or `flat` |
 | `emit_comments` | `true` | render proto leading comments as JSDoc |
 | `M<proto>=<module>` | none | map an external proto to a module specifier |
-
-Plus the shared contract parameters listed in `../CONTRACT.md`.
 
 `empty_files=skip` omits protos that declare no messages or enums; the default
 `emit` keeps a header-only file so Bazel can declare outputs ahead of time.

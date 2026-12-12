@@ -13,7 +13,11 @@ PLUGIN := protoc-gen-grpc-gateway-typescript
 MODULE := $(PLUGIN)
 
 PROTO_DIR := $(MODULE)/testdata/proto
-PROTODEPS := _protodeps
+# The fixture protos import google/api/annotations.proto; the vendored upstream
+# test tree carries those two files. The rest of the well-known types come from
+# the protoc installation, and it must be searched first: the vendored tree has
+# its own patched google/protobuf/empty.proto that imports a private options file.
+PROTODEPS := third_party/protoc-gen-grpc-gateway-ts/integration_tests
 PROTOC_INCLUDE ?= /usr/include
 
 WORK := .verify
@@ -37,7 +41,7 @@ build:
 generate: build
 	@rm -rf $(GEN) && mkdir -p $(GEN)
 	$(PROTOC) \
-		-I $(PROTO_DIR) -I $(PROTODEPS) -I $(PROTOC_INCLUDE) \
+		-I $(PROTO_DIR) -I $(PROTOC_INCLUDE) -I $(PROTODEPS) \
 		--plugin=protoc-gen-ts=$(CURDIR)/$(BIN)/$(PLUGIN) \
 		--ts_out=import_extension=.js:$(GEN) \
 		$(FIXTURES)
