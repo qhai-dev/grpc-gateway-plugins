@@ -239,6 +239,62 @@ export type Cash = {
   currency?: string;
 };
 
+/**
+ * MultiOneof has two business oneofs. Proto3 allows one group to be set while the
+ * other stays unset, so every such combination must be assignable; the cartesian
+ * product the generator used to emit was neither complete nor linear.
+ */
+export type MultiOneof = {
+  plain?: string;
+} & (
+  | {
+    a1: string;
+    a2?: never;
+  }
+  | {
+    a2: string;
+    a1?: never;
+  }
+  | {
+    a1?: never;
+    a2?: never;
+  }
+) & (
+  | {
+    b1: number;
+    b2?: never;
+  }
+  | {
+    b2: number;
+    b1?: never;
+  }
+  | {
+    b1?: never;
+    b2?: never;
+  }
+);
+
+/**
+ * MixedOneof has a real choice and a single-member oneof, which is just an
+ * optional property.
+ */
+export type MixedOneof =
+  | {
+    pinned?: boolean;
+    title: string;
+    subtitle?: never;
+  }
+  | {
+    pinned?: boolean;
+    subtitle: string;
+    title?: never;
+  }
+  | {
+    pinned?: boolean;
+    title?: never;
+    subtitle?: never;
+  };
+
 type JsonValue =
   | null
   | boolean

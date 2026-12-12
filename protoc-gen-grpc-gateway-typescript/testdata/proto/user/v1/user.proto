@@ -209,6 +209,33 @@ message Cash {
   string currency = 1;
 }
 
+// MultiOneof has two business oneofs. Proto3 allows one group to be set while the
+// other stays unset, so every such combination must be assignable; the cartesian
+// product the generator used to emit was neither complete nor linear.
+message MultiOneof {
+  string plain = 1;
+  oneof a {
+    string a1 = 2;
+    string a2 = 3;
+  }
+  oneof b {
+    int32 b1 = 4;
+    int32 b2 = 5;
+  }
+}
+
+// MixedOneof has a real choice and a single-member oneof, which is just an
+// optional property.
+message MixedOneof {
+  oneof choice {
+    string title = 1;
+    string subtitle = 2;
+  }
+  oneof only {
+    bool pinned = 3;
+  }
+}
+
 // UserStatus is the lifecycle state of a user.
 enum UserStatus {
   // USER_STATUS_UNSPECIFIED is the zero value.

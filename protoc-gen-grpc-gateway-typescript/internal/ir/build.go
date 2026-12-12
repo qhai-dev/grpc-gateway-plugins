@@ -34,13 +34,24 @@ type Builder struct {
 	contract *contract.Options
 	opts     BuildOptions
 	ir       *IR
+
+	// generated marks the files that will produce output. A name collision only
+	// breaks the build inside such a file; an imported proto we do not generate
+	// is somebody else's file.
+	generated map[*File]bool
+	// names maps each generated file's TypeScript names to the proto full name
+	// that claimed them, so flattening cannot silently produce duplicates.
+	names map[*File]map[string]protoreflect.FullName
+	err   error
 }
 
 // NewBuilder starts a builder.
 func NewBuilder(c *contract.Options, opts BuildOptions) *Builder {
 	return &Builder{
-		contract: c,
-		opts:     opts,
+		contract:  c,
+		opts:      opts,
+		generated: map[*File]bool{},
+		names:     map[*File]map[string]protoreflect.FullName{},
 		ir: &IR{
 			messages: map[protoreflect.FullName]*Message{},
 			enums:    map[protoreflect.FullName]*Enum{},
@@ -72,6 +83,7 @@ func (b *Builder) Build(gen *protogen.Plugin) (*IR, error) {
 		files[f.Desc.Path()] = file
 		if f.Generate && !b.contract.SkipProto(f.Desc.Path()) {
 			b.ir.Files = append(b.ir.Files, file)
+			b.generated[file] = true
 		}
 	}
 
@@ -85,6 +97,9 @@ func (b *Builder) Build(gen *protogen.Plugin) (*IR, error) {
 		for _, m := range f.Messages {
 			b.indexMessage(m, file, nil)
 		}
+	}
+	if b.err != nil {
+		return nil, b.err
 	}
 
 	// Pass 3: fill in fields, services and bindings for generated files only.
@@ -110,6 +125,7 @@ func (b *Builder) indexEnum(pe *protogen.Enum, file *File, scope []string) {
 		File:     file,
 		Proto:    pe,
 	}
+	b.reserve(file, e.TSName, e.FullName)
 	for _, v := range pe.Values {
 		e.Values = append(e.Values, &EnumValue{
 			Name:    string(v.Desc.Name()),
@@ -133,6 +149,7 @@ func (b *Builder) indexMessage(pm *protogen.Message, file *File, scope []string)
 		File:     file,
 		Proto:    pm,
 	}
+	b.reserve(file, m.TSName, m.FullName)
 	b.ir.putMessage(m)
 
 	for _, e := range pm.Enums {
@@ -141,6 +158,35 @@ func (b *Builder) indexMessage(pm *protogen.Message, file *File, scope []string)
 	for _, nested := range pm.Messages {
 		b.indexMessage(nested, file, parts)
 	}
+}
+
+// reserve records the TypeScript name a declaration will use and reports the
+// first collision inside a generated file.
+//
+// Folding nesting into a name is not injective: Outer.Inner and the top-level
+// Outer_Inner both become Outer_Inner, and the emitted file would contain two
+// declarations with one name, which TypeScript rejects (TS2300). Silently
+// renaming one of them would make the three generators disagree about the
+// contract, so generation stops and asks for a rename instead.
+func (b *Builder) reserve(file *File, tsName string, fullName protoreflect.FullName) {
+	if b.err != nil {
+		return
+	}
+	byName := b.names[file]
+	if byName == nil {
+		byName = map[string]protoreflect.FullName{}
+		b.names[file] = byName
+	}
+	if prev, ok := byName[tsName]; ok {
+		if b.generated[file] {
+			b.err = fmt.Errorf(
+				"%s: TypeScript name %q is declared by both %s and %s; rename one of them or choose a different nested_name_separator",
+				file.ProtoPath, tsName, prev, fullName,
+			)
+		}
+		return
+	}
+	byName[tsName] = fullName
 }
 
 // resolveFile attaches fields, oneofs and nested declarations, using protogen

@@ -19,6 +19,14 @@ compile. These are the rules every plugin implements, defined in `docs/v1.md`
 switches to proto field names, and must be set identically on all three plugins
 because the gateway's response field names depend on its own marshaler setting.
 
+## Type names
+
+Nesting folds into the name with `nested_name_separator` (`Outer.Inner` →
+`Outer_Inner`). The mapping must stay injective within one generated file: if two
+proto types would share a TypeScript name — a nested `Outer.Inner` and a
+top-level `Outer_Inner`, say — generation fails and asks for a rename rather than
+emitting duplicate declarations.
+
 ## Type mapping
 
 Defined once in `internal/typeref`, used by all three plugins, so the Axios and
@@ -122,7 +130,9 @@ follows the gateway:
 
 One documented behaviour is implemented differently on purpose:
 
-3. **`oneof_style=union`** emits the cartesian product of a message's oneofs, and
-   falls back to flat optional members (with a comment) past 64 arms. Multiple
-   oneofs in one message would otherwise need a product anyway, and a message with
-   three oneofs of three members each is 27 arms of `?: never`.
+3. **`oneof_style=union`** emits one union per oneof and intersects the groups,
+   instead of a cartesian product. Each group carries its own all-unset arm, so a
+   member of one group may be set while another stays unset, and `{}` is valid;
+   members of the same group stay mutually exclusive. A single-member oneof is a
+   plain optional property. The output grows with the number of members, not their
+   product.

@@ -175,6 +175,76 @@ func TestOneofAllowsUnset(t *testing.T) {
 	}
 }
 
+// TestMultiOneofPerGroupIntersection is the regression guard for the union form
+// with several oneofs. Each group gets its own union and the groups are
+// intersected, so a member of one group may be set while another group stays
+// unset. The previous cartesian product omitted exactly those combinations, and a
+// server response such as `{"a1":"x"}` did not type-check against its own
+// generated type.
+func TestMultiOneofPerGroupIntersection(t *testing.T) {
+	user := generate(t, "", nil)["user/v1/user_type.ts"]
+
+	want := `export type MultiOneof = {
+  plain?: string;
+} & (
+  | {
+    a1: string;
+    a2?: never;
+  }
+  | {
+    a2: string;
+    a1?: never;
+  }
+  | {
+    a1?: never;
+    a2?: never;
+  }
+) & (
+  | {
+    b1: number;
+    b2?: never;
+  }
+  | {
+    b2: number;
+    b1?: never;
+  }
+  | {
+    b1?: never;
+    b2?: never;
+  }
+);`
+	if !strings.Contains(user, want) {
+		t.Errorf("unexpected MultiOneof intersection:\n%s", section(user, "type MultiOneof"))
+	}
+}
+
+// TestSingleMemberOneofIsOptional checks that a oneof with one member does not
+// force `?: never` bookkeeping: set and unset are already an optional property,
+// and a message mixing it with a real oneof must still type-check.
+func TestSingleMemberOneofIsOptional(t *testing.T) {
+	user := generate(t, "", nil)["user/v1/user_type.ts"]
+
+	want := `export type MixedOneof =
+  | {
+    pinned?: boolean;
+    title: string;
+    subtitle?: never;
+  }
+  | {
+    pinned?: boolean;
+    subtitle: string;
+    title?: never;
+  }
+  | {
+    pinned?: boolean;
+    title?: never;
+    subtitle?: never;
+  };`
+	if !strings.Contains(user, want) {
+		t.Errorf("unexpected MixedOneof union:\n%s", section(user, "type MixedOneof"))
+	}
+}
+
 // TestOneofFlatFallback checks oneof_style=flat, which emits plain optional
 // members.
 func TestOneofFlatFallback(t *testing.T) {

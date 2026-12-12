@@ -206,58 +206,96 @@ func (g *Generator) writeFlatObject(m *ir.Message) {
 	g.file.P("};")
 }
 
-// writeOneofUnion emits the mutually exclusive union form: each member of a oneof
+// writeOneofUnion emits the mutually exclusive union form: a member of a oneof
 // becomes an alternative that sets it and forbids its siblings with `?: never`.
 //
 // proto3 has an important case the union must represent: a oneof may be *unset*, and
-// the wire form is then simply the message with none of those fields present. So the
-// union includes a "no member chosen" arm. Without it, a response that leaves the
-// oneof unset would not type-check against its own generated type, which is the
+// the wire form is then simply the message with none of those fields present. So every
+// group's union includes a "no member chosen" arm. Without it, a response that leaves
+// the oneof unset would not type-check against its own generated type, which is the
 // situation a server returning an unstamped Book would create.
+//
+// Several oneofs in one message must not be combined as a cartesian product: proto3
+// allows a member of one group to be set while another group stays unset, and the
+// product can express neither that combination nor a single group's all-unset arm.
+// Each group therefore contributes its own union, and the groups are intersected.
 func (g *Generator) writeOneofUnion(m *ir.Message) {
-	alternatives := oneofAlternatives(m)
-	if alternatives == nil {
-		// The cartesian product of several oneofs is too large to stay readable.
-		// Flat optional members still describe the wire shape and still compile;
-		// only compile-time exclusivity is lost, which the comment records.
-		g.file.P("// %s declares %d oneofs; the union form needs too many arms, so members", m.TSName, len(m.Oneofs))
-		g.file.P("// are emitted as optional fields (oneof_style=flat behaviour).")
+	plain, groups := splitOneofs(m)
+	if len(groups) == 0 {
+		// Every oneof has at most one member, where "set" and "unset" are already
+		// an optional property.
 		g.writeFlatObject(m)
 		return
 	}
-	if len(alternatives) == 1 && len(m.Oneofs) == 1 && len(m.Oneofs[0].Fields) == 1 {
-		// A single oneof with a single member is just an optional field: the flat form
-		// already expresses both "set" and "unset".
-		g.writeFlatObject(m)
+	if len(groups) == 1 {
+		g.writeSingleOneofUnion(m.TSName, plain, groups[0].Fields)
 		return
 	}
+	g.writeIntersectionUnion(m.TSName, plain, groups)
+}
 
-	plain := make([]*ir.Field, 0, len(m.Fields))
+// splitOneofs separates fields that are plain optional properties from oneofs with
+// a real choice. A single-member oneof has no combination to enforce, so its member
+// is emitted as a plain optional property.
+func splitOneofs(m *ir.Message) (plain []*ir.Field, groups []*ir.Oneof) {
 	for _, f := range m.Fields {
-		if f.Oneof == nil {
+		if f.Oneof == nil || len(f.Oneof.Fields) == 1 {
 			plain = append(plain, f)
 		}
 	}
-	members := make([]*ir.Field, 0, len(m.Fields))
 	for _, o := range m.Oneofs {
-		members = append(members, o.Fields...)
+		if len(o.Fields) > 1 {
+			groups = append(groups, o)
+		}
 	}
+	return plain, groups
+}
 
-	g.file.P("export type %s =", m.TSName)
+// writeSingleOneofUnion emits the one-group form, which is linear in the number of
+// members and leaves the documented output for the common case unchanged.
+func (g *Generator) writeSingleOneofUnion(name string, plain, members []*ir.Field) {
+	g.file.P("export type %s =", name)
 	g.file.Indent(func() {
-		// One arm per combination of set members, plus the all-unset arm.
-		total := len(alternatives) + 1
-		for i, arm := range alternatives {
-			terminator := ""
-			if i == total-1 {
-				terminator = ";"
-			}
-			g.writeArm(plain, members, arm, terminator)
+		for _, f := range members {
+			g.writeArm(plain, members, []*ir.Field{f}, "")
 		}
 		// The all-unset arm: every oneof member is absent. This is the shape of a
 		// message whose oneof was never set, which proto3 permits.
 		g.writeArm(plain, members, nil, ";")
 	})
+}
+
+// writeIntersectionUnion emits one union per oneof and intersects them with the
+// plain fields. Each group stays independent, so `{ a1 }`, `{ b2 }` and `{}` are
+// all valid while two members of the same group remain mutually exclusive. The
+// output grows with the number of members, not their product.
+func (g *Generator) writeIntersectionUnion(name string, plain []*ir.Field, groups []*ir.Oneof) {
+	prefix := "export type " + name + " = "
+	if len(plain) > 0 {
+		g.file.P("%s{", prefix)
+		g.file.Indent(func() {
+			for _, f := range plain {
+				g.file.P("%s?: %s;", ts.Property(f.Name), g.fieldType(f))
+			}
+		})
+	}
+	for i, o := range groups {
+		switch {
+		case i > 0:
+			g.file.P(") & (")
+		case len(plain) > 0:
+			g.file.P("} & (")
+		default:
+			g.file.P("%s(", prefix)
+		}
+		g.file.Indent(func() {
+			for _, f := range o.Fields {
+				g.writeArm(nil, o.Fields, []*ir.Field{f}, "")
+			}
+			g.writeArm(nil, o.Fields, nil, "")
+		})
+	}
+	g.file.P(");")
 }
 
 // writeArm emits one alternative of a oneof union. Passing an empty set produces the
@@ -288,32 +326,6 @@ func (g *Generator) writeArm(plain, members, set []*ir.Field, terminator string)
 		return
 	}
 	g.file.P("}%s", terminator)
-}
-
-// oneofAlternatives enumerates every combination of oneof members that the union
-// must cover. It returns nil when the product would be unreasonably large.
-func oneofAlternatives(m *ir.Message) [][]*ir.Field {
-	const maxAlternatives = 64
-
-	alternatives := [][]*ir.Field{{}}
-	for _, o := range m.Oneofs {
-		if len(o.Fields) == 0 {
-			continue
-		}
-		next := make([][]*ir.Field, 0, len(alternatives)*len(o.Fields))
-		for _, prefix := range alternatives {
-			for _, f := range o.Fields {
-				arm := make([]*ir.Field, len(prefix), len(prefix)+1)
-				copy(arm, prefix)
-				next = append(next, append(arm, f))
-			}
-		}
-		if len(next) > maxAlternatives {
-			return nil
-		}
-		alternatives = next
-	}
-	return alternatives
 }
 
 // fieldType renders a field's TypeScript type.
