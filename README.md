@@ -133,7 +133,6 @@ descriptor set, so unit tests do not need `protoc`.
 │   ├── 差异对比.md                       # comparison with upstream, with fix status
 │   ├── protoc-gen-grpc-gateway-ts-architecture.html
 │   └── archive/                         # docs for the retired three-plugin design
-├── example-compare/                     # one proto, two generators, outputs committed
 ├── protoc-gen-grpc-gateway-typescript/  # the plugin
 └── third_party/
     ├── protoc-gen-grpc-gateway-ts/      # upstream, vendored for reading and diffing

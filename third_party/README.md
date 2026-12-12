@@ -12,7 +12,8 @@ from its own directory.
 - License: Apache-2.0, see `protoc-gen-grpc-gateway-ts/LICENSE`
 - Copied as a working tree without `.git`.
 
-The committed outputs in `example-compare/` were generated with this version.
+On 2026-12-12 the committed side-by-side outputs were removed; regenerate them
+with the pinned upstream commit if needed.
 Its architecture is written up in
 [`../docs/protoc-gen-grpc-gateway-ts-architecture.html`](../docs/protoc-gen-grpc-gateway-ts-architecture.html).
 
