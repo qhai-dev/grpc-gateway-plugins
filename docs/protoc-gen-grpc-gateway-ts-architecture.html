@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>protoc-gen-grpc-gateway-ts 架构剖析</title>
+<style>
+  :root {
+    --bg: #f6f7fb;
+    --card: #ffffff;
+    --ink: #111827;
+    --muted: #5b6472;
+    --line: #e5e7eb;
+    --accent: #4f46e5;
+    --accent-soft: #eef2ff;
+    --teal: #0f766e;
+    --teal-soft: #ecfdf5;
+    --amber-soft: #fffbeb;
+    --code: #f3f4f6;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.75 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+  header.hero {
+    background: radial-gradient(1200px 500px at 15% -10%, #312e81 0%, #1e1b4b 45%, #0f172a 100%);
+    color: #e5e7eb;
+    padding: 64px 0 56px;
+  }
+  .eyebrow {
+    font-size: 12px; letter-spacing: .14em; text-transform: uppercase;
+    color: #a5b4fc; margin-bottom: 14px;
+  }
+  header.hero h1 { margin: 0 0 14px; font-size: 40px; line-height: 1.2; letter-spacing: -.01em; }
+  .lede { max-width: 780px; margin: 0 0 26px; color: #cbd5e1; font-size: 16px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 13px; color: #c7d2fe; }
+  .meta code { background: rgba(255,255,255,.1); color: #e0e7ff; padding: 1px 6px; border-radius: 4px; }
+  nav.toc { background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
+  nav.toc .wrap { display: flex; gap: 20px; overflow-x: auto; padding-top: 12px; padding-bottom: 12px; }
+  nav.toc a { color: var(--muted); text-decoration: none; font-size: 13px; white-space: nowrap; }
+  nav.toc a:hover { color: var(--accent); }
+  main { padding: 48px 0 80px; }
+  section { margin: 0 0 56px; }
+  h2 {
+    font-size: 26px; margin: 0 0 8px; letter-spacing: -.01em;
+    padding-top: 8px;
+  }
+  h2 .num { color: var(--accent); font-weight: 700; margin-right: 10px; }
+  h3 { font-size: 18px; margin: 32px 0 10px; }
+  h4 { font-size: 15px; margin: 22px 0 8px; color: #374151; }
+  p { margin: 10px 0; }
+  .sub { color: var(--muted); margin: 0 0 22px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin: 22px 0; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .card .k { font-size: 24px; font-weight: 700; color: var(--accent); line-height: 1.2; }
+  .card .l { font-size: 12px; color: var(--muted); margin-top: 4px; }
+  .note {
+    background: var(--accent-soft); border-left: 4px solid var(--accent);
+    border-radius: 0 8px 8px 0; padding: 12px 16px; margin: 18px 0; font-size: 14px;
+  }
+  .note.warn { background: var(--amber-soft); border-left-color: #d97706; }
+  .note.good { background: var(--teal-soft); border-left-color: var(--teal); }
+  .diagram {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 14px 12px 10px; margin: 22px 0;
+  }
+  .diagram svg { width: 100%; height: auto; display: block; }
+  .caption { color: var(--muted); font-size: 12.5px; text-align: center; padding: 4px 10px 8px; }
+  /* SVG */
+  svg .box { fill: #fff; stroke: #c7d2fe; stroke-width: 1.5; }
+  svg .box.core { fill: #eef2ff; stroke: #818cf8; }
+  svg .box.model { fill: #ecfdf5; stroke: #5eead4; }
+  svg .box.ext { fill: #f8fafc; stroke: #cbd5e1; stroke-dasharray: 5 4; }
+  svg .box.side { fill: #fffbeb; stroke: #fcd34d; }
+  svg .t { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif; fill: #1f2937; font-size: 13px; }
+  svg .t.b { font-weight: 700; }
+  svg .t.s { fill: #64748b; font-size: 11.5px; }
+  svg .t.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; }
+  svg .t.lbl { fill: #475569; font-size: 11px; }
+  svg .edge { stroke: #64748b; stroke-width: 1.6; fill: none; }
+  svg .edge.dash { stroke-dasharray: 5 4; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size: 12.5px; background: var(--code); padding: 1.5px 5px; border-radius: 4px;
+  }
+  pre {
+    background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 16px 18px;
+    overflow-x: auto; font-size: 12.5px; line-height: 1.65; margin: 14px 0;
+  }
+  pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+  pre .c { color: #94a3b8; }
+  table {
+    width: 100%; border-collapse: collapse; background: var(--card);
+    border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+    font-size: 13.5px; margin: 14px 0 22px;
+  }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #f8fafc; font-size: 12.5px; color: #374151; font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  td code { white-space: nowrap; }
+  td.num, th.num { text-align: right; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tree {
+    background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+    padding: 16px 20px; font: 12.8px/1.75 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    overflow-x: auto; white-space: pre; color: #1f2937;
+  }
+  .tree .dir { color: var(--accent); font-weight: 600; }
+  .tree .cm { color: var(--muted); }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 760px) { .two-col { grid-template-columns: 1fr; } header.hero h1 { font-size: 30px; } }
+  .pill {
+    display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px;
+    border-radius: 999px; background: var(--accent-soft); color: var(--accent);
+    margin-right: 6px; vertical-align: 1px;
+  }
+  .pill.g { background: var(--teal-soft); color: var(--teal); }
+  .pill.a { background: var(--amber-soft); color: #b45309; }
+  ul { margin: 10px 0; padding-left: 22px; }
+  li { margin: 5px 0; }
+  footer { border-top: 1px solid var(--line); padding: 26px 0 50px; color: var(--muted); font-size: 13px; }
+  @media print {
+    nav.toc { display: none; }
+    section { break-inside: avoid-page; }
+    header.hero { background: #1e1b4b !important; -webkit-print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow">Third-party source analysis &middot; vendored at 36143bb</div>
+    <h1>protoc-gen-grpc-gateway-ts 架构剖析</h1>
+    <p class="lede">
+      grpc-ecosystem 的 TypeScript 代码生成插件：把 protobuf descriptor 变成 TypeScript 类型、
+      基于 <code>fetch</code> 的 RPC 客户端，以及一份共享的 <code>fetch.pb.ts</code> 运行时。
+      本文按“协议入口 → 类型索引 → 视图模型 → 模板渲染 → 输出”的顺序拆解它的整体设计，
+      并逐目录、逐文件说明职责。
+    </p>
+    <div class="meta">
+      <span>源码：<code>third_party/protoc-gen-grpc-gateway-ts</code></span>
+      <span>上游：<code>github.com/grpc-ecosystem/protoc-gen-grpc-gateway-ts</code></span>
+      <span>提交：<code>36143bb</code>（2022-06-22）</span>
+      <span>协议：Apache-2.0</span>
+      <span>Go 1.14</span>
+    </div>
+  </div>
+</header>
+
+<nav class="toc">
+  <div class="wrap">
+    <a href="#overview">一、概览</a>
+    <a href="#pipeline">二、端到端流水线</a>
+    <a href="#packages">三、包与依赖关系</a>
+    <a href="#model">四、数据模型</a>
+    <a href="#files">五、目录与文件</a>
+    <a href="#mechanisms">六、关键机制</a>
+    <a href="#params">七、参数</a>
+    <a href="#output">八、生成结果</a>
+    <a href="#review">九、设计评价</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<!-- ============================================================ -->
+<section id="overview">
+  <h2><span class="num">一</span>概览</h2>
+  <p class="sub">它是什么、它生成什么、它的设计主线是什么。</p>
+
+  <p>
+    <strong>protoc-gen-grpc-gateway-ts</strong> 是一个标准的 protoc 插件：protoc 把
+    <code>CodeGeneratorRequest</code> 写到它的 stdin，它把 <code>CodeGeneratorResponse</code>
+    写到 stdout。产物是一份 <code>&lt;proto 路径&gt;/&lt;文件名&gt;.pb.ts</code>，内容包含：
+  </p>
+  <ul>
+    <li>每个 message 一个 TypeScript <code>type</code>（字段全部可选，一个 oneof 生成一个 <code>OneOf&lt;…&gt;</code> 交叉类型）；</li>
+    <li>每个 enum 一个字符串枚举（值就是枚举项名字，而非数字）；</li>
+    <li>每个 service 一个 <code>export class</code>，静态方法内部调用 <code>fm.fetchReq</code> / <code>fm.fetchStreamingRequest</code>；</li>
+    <li>存在 RPC 服务时额外生成一份共享运行时 <code>fetch.pb.ts</code>（base64、请求构造、NDJSON 流解析、查询串展开）。</li>
+  </ul>
+
+  <div class="cards">
+    <div class="card"><div class="k">4</div><div class="l">核心 Go 包：main / generator / registry / data（外加 options）</div></div>
+    <div class="card"><div class="k">~2k</div><div class="l">核心 Go 源码行数（不含 testdata、integration_tests 的生成代码）</div></div>
+    <div class="card"><div class="k">577</div><div class="l">generator/template.go 行数：模板字符串 + 辅助函数</div></div>
+    <div class="card"><div class="k">2</div><div class="l">每次生成最多两类产物：x.pb.ts 与 fetch.pb.ts</div></div>
+  </div>
+
+  <h3>设计主线</h3>
+  <p>
+    整个插件可以概括为一条单向数据流：<strong>descriptor → registry（全局类型索引）→ data（渲染视图模型）→ text/template → CodeGeneratorResponse</strong>。
+    它没有使用 AST 或代码打印器，而是把“分析”和“渲染”彻底分开：
+  </p>
+  <ol>
+    <li><strong>分析</strong>（<code>registry</code> 包）只读 protobuf descriptor，建立以 fully-qualified name 为键的类型索引，并产出与模板一一对应的 <code>data.*</code> 结构；</li>
+    <li><strong>渲染</strong>（<code>generator/template.go</code>）不碰 descriptor，只消费 <code>data.File</code>，通过自定义模板函数回查 registry 完成类型名解析；</li>
+    <li><strong>编排</strong>（<code>main.go</code> + <code>generator/generator.go</code>）负责协议 I/O、参数解析、遍历待生成文件、按需追加 fetch 运行时。</li>
+  </ol>
+
+  <div class="note">
+    <strong>一句话记住它：</strong>一个“两遍扫描 + 一个大模板”的生成器。第一遍为所有可见 proto（包括 import 进来的）建立类型表，
+    第二遍回填跨文件 import，最后用同一个模板逐文件渲染。
+  </div>
+
+  <h3>建议的阅读顺序</h3>
+  <p>
+    <code>main.go</code> → <code>generator/generator.go</code> → <code>registry/registry.go</code>（<code>Analyse</code>）→
+    <code>registry/file.go</code> → <code>registry/{message,field,enum,service}.go</code> →
+    <code>data/*.go</code> → <code>generator/template.go</code>。先看入口与数据形状，再看模板，理解成本最低。
+  </p>
+</section>
+
+<!-- ============================================================ -->
+<section id="pipeline">
+  <h2><span class="num">二</span>端到端流水线</h2>
+  <p class="sub">从 protoc 的 stdin 到磁盘上的 <code>.pb.ts</code>。</p>
+
+  <div class="diagram">
+    <svg viewBox="0 0 1000 812" role="img" aria-label="protoc-gen-grpc-gateway-ts 生成流水线">
+      <defs>
+        <marker id="ar1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+        </marker>
+      </defs>
+
+      <rect class="box ext" x="380" y="8" width="240" height="46" rx="8"/>
+      <text class="t b" x="500" y="27" text-anchor="middle">protoc（外部进程）</text>
+      <text class="t s" x="500" y="44" text-anchor="middle">序列化 CodeGeneratorRequest</text>
+
+      <line class="edge" x1="500" y1="54" x2="500" y2="84" marker-end="url(#ar1)"/>
+
+      <rect class="box core" x="320" y="86" width="360" height="88" rx="9"/>
+      <text class="t b" x="500" y="110" text-anchor="middle">main.go · 协议入口</text>
+      <text class="t s" x="500" y="131" text-anchor="middle">decodeReq：stdin → CodeGeneratorRequest</text>
+      <text class="t s" x="500" y="151" text-anchor="middle">getParamsMap · configureLogging · panic 错误</text>
+      <text class="t s" x="500" y="167" text-anchor="middle">generator.New(params) → registry.NewRegistry</text>
+
+      <rect class="box side" x="750" y="96" width="230" height="68" rx="8"/>
+      <text class="t b" x="865" y="118" text-anchor="middle">错误处理</text>
+      <text class="t s" x="865" y="138" text-anchor="middle">任何错误 → panic</text>
+      <text class="t s" x="865" y="155" text-anchor="middle">protoc 显示“插件失败”</text>
+
+      <line class="edge" x1="500" y1="174" x2="500" y2="204" marker-end="url(#ar1)"/>
+
+      <rect class="box core" x="300" y="206" width="400" height="88" rx="9"/>
+      <text class="t b" x="500" y="230" text-anchor="middle">TypeScriptGRPCGatewayGenerator.Generate</text>
+      <text class="t s" x="500" y="251" text-anchor="middle">① Registry.Analyse(req)</text>
+      <text class="t s" x="500" y="271" text-anchor="middle">② GetTemplate + 逐文件 Execute</text>
+      <text class="t s" x="500" y="287" text-anchor="middle">③ 按需生成 fetch.pb.ts，组装响应</text>
+
+      <line class="edge" x1="500" y1="294" x2="500" y2="324" marker-end="url(#ar1)"/>
+
+      <rect class="box core" x="260" y="326" width="480" height="112" rx="9"/>
+      <text class="t b" x="500" y="350" text-anchor="middle">registry.Registry.Analyse</text>
+      <text class="t s" x="500" y="371" text-anchor="middle">遍历请求中的全部 FileDescriptorProto（含 import）</text>
+      <text class="t mono" x="500" y="392" text-anchor="middle">file.go → message.go / field.go / enum.go / service.go</text>
+      <text class="t s" x="500" y="414" text-anchor="middle">注册 FQN → TypeInformation；产出 map[protoPath]*data.File</text>
+      <text class="t s" x="500" y="431" text-anchor="middle">第二遍：collectExternalDependenciesFromData 回填 import</text>
+
+      <rect class="box side" x="10" y="326" width="220" height="112" rx="8"/>
+      <text class="t b" x="120" y="350" text-anchor="middle">为什么要两遍</text>
+      <text class="t s" x="120" y="371" text-anchor="middle">1. 先把所有文件里的</text>
+      <text class="t s" x="120" y="389" text-anchor="middle">　　类型登记进索引</text>
+      <text class="t s" x="120" y="407" text-anchor="middle">2. 再解析跨文件引用</text>
+      <text class="t s" x="120" y="425" text-anchor="middle">　　（此时索引才完整）</text>
+
+      <rect class="box side" x="760" y="326" width="230" height="112" rx="8"/>
+      <text class="t b" x="875" y="350" text-anchor="middle">参数注入</text>
+      <text class="t mono" x="875" y="371" text-anchor="middle">ts_import_roots</text>
+      <text class="t mono" x="875" y="389" text-anchor="middle">ts_import_root_aliases</text>
+      <text class="t mono" x="875" y="407" text-anchor="middle">fetch_module_directory</text>
+      <text class="t mono" x="875" y="425" text-anchor="middle">use_proto_names</text>
+
+      <line class="edge" x1="500" y1="438" x2="500" y2="468" marker-end="url(#ar1)"/>
+
+      <rect class="box model" x="340" y="470" width="320" height="74" rx="9"/>
+      <text class="t b" x="500" y="494" text-anchor="middle">data.File 视图模型</text>
+      <text class="t s" x="500" y="515" text-anchor="middle">Messages · Enums · Services</text>
+      <text class="t s" x="500" y="533" text-anchor="middle">Dependencies · ExternalDependingTypes</text>
+
+      <line class="edge" x1="500" y1="544" x2="500" y2="574" marker-end="url(#ar1)"/>
+
+      <rect class="box core" x="300" y="576" width="400" height="92" rx="9"/>
+      <text class="t b" x="500" y="600" text-anchor="middle">generator/template.go · 渲染</text>
+      <text class="t mono" x="500" y="621" text-anchor="middle">text/template + sprig + 自定义 FuncMap</text>
+      <text class="t s" x="500" y="641" text-anchor="middle">tsType · renderURL · buildInitReq · fieldName · include</text>
+      <text class="t s" x="500" y="659" text-anchor="middle">默认文件头加 eslint-disable / @ts-nocheck</text>
+
+      <rect class="box side" x="10" y="576" width="230" height="92" rx="8"/>
+      <text class="t b" x="125" y="600" text-anchor="middle">两个模板</text>
+      <text class="t s" x="125" y="621" text-anchor="middle">tmpl：单文件 .pb.ts</text>
+      <text class="t s" x="125" y="641" text-anchor="middle">fetchTmpl：fetch.pb.ts</text>
+      <text class="t s" x="125" y="659" text-anchor="middle">都是包内的嵌入字符串</text>
+
+      <line class="edge" x1="500" y1="668" x2="500" y2="698" marker-end="url(#ar1)"/>
+
+      <rect class="box ext" x="280" y="700" width="440" height="92" rx="9"/>
+      <text class="t b" x="500" y="724" text-anchor="middle">CodeGeneratorResponse</text>
+      <text class="t s" x="500" y="745" text-anchor="middle">每个 FileToGenerate 一个 x.pb.ts（空文件 → export default {}）</text>
+      <text class="t s" x="500" y="764" text-anchor="middle">需要时追加一份 fetch.pb.ts（每次调用最多一份）</text>
+      <text class="t s" x="500" y="782" text-anchor="middle">Content 做 TrimSpace；Name 即输出相对路径</text>
+
+      <text class="t s" x="500" y="806" text-anchor="middle">stdout → protoc 按 name 写盘</text>
+    </svg>
+    <div class="caption">图 1：一次调用的完整流水线。靛蓝色为流程主干（入口、编排、分析、渲染），绿色为纯数据模型，黄色为旁注。</div>
+  </div>
+
+  <h3>逐步说明</h3>
+  <table>
+    <tr><th style="width:34px">#</th><th style="width:200px">位置</th><th>发生了什么</th></tr>
+    <tr>
+      <td>1</td><td><code>protoc</code></td>
+      <td>解析 <code>.proto</code> 及其全部 import，构造 <code>CodeGeneratorRequest</code>：包含所有文件的 <code>FileDescriptorProto</code>、<code>file_to_generate</code>、<code>parameter</code> 字符串。</td>
+    </tr>
+    <tr>
+      <td>2</td><td><code>main.go</code></td>
+      <td><code>decodeReq</code> 读 stdin 并 <code>proto.Unmarshal</code>；<code>getParamsMap</code> 按 <code>,</code> 与 <code>=</code> 切参数；<code>configureLogging</code> 处理 <code>logtostderr</code> / <code>loglevel</code>；<code>generator.New</code> 内部创建 <code>Registry</code>。</td>
+    </tr>
+    <tr>
+      <td>3</td><td><code>generator/generator.go</code></td>
+      <td><code>Generate</code> 先调用 <code>Registry.Analyse</code>，再取得模板；遍历 Analyse 返回的 <code>map[string]*data.File</code>，只渲染 <code>FilesToGenerate</code> 中的文件。</td>
+    </tr>
+    <tr>
+      <td>4</td><td><code>registry/registry.go</code></td>
+      <td>第一遍：对请求里的每个 proto 文件调用 <code>analyseFile</code>，把所有 message/enum/service 以 <code>FQN</code> 为键登记到 <code>Registry.Types</code>。第二遍：<code>collectExternalDependenciesFromData</code> 按 <code>package|file</code> 聚合外部类型并计算 import 路径。</td>
+    </tr>
+    <tr>
+      <td>5</td><td><code>generator/generator.go</code></td>
+      <td><code>generateFile</code>：空文件直接输出 <code>export default {}</code>，否则执行模板并 <code>TrimSpace</code>。只要任一待生成文件含 unary 或 server-streaming 方法，就追加 <code>fetch.pb.ts</code>。</td>
+    </tr>
+    <tr>
+      <td>6</td><td><code>main.go</code></td>
+      <td><code>encodeResponse</code> 把响应序列化到 stdout；protoc 依据 <code>File.Name</code> 写出文件。错误路径统一 <code>panic</code>，由 protoc 呈现为插件失败。</td>
+    </tr>
+  </table>
+
+  <div class="note warn">
+    值得注意：<strong>输出顺序不稳定</strong>。<code>Generate</code> 遍历的是 Go map，不同运行之间响应中文件的先后顺序可能变化；
+    但每个文件的内容是确定的，protoc 按文件名写盘，因此不影响最终结果。
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="packages">
+  <h2><span class="num">三</span>包与依赖关系</h2>
+  <p class="sub">五个 Go 包，依赖方向严格单向，没有环。</p>
+
+  <div class="diagram">
+    <svg viewBox="0 0 1000 592" role="img" aria-label="包依赖关系图">
+      <defs>
+        <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+        </marker>
+      </defs>
+
+      <rect class="box core" x="400" y="12" width="200" height="56" rx="9"/>
+      <text class="t b" x="500" y="35" text-anchor="middle">package main</text>
+      <text class="t mono" x="500" y="54" text-anchor="middle">main.go</text>
+
+      <rect class="box core" x="340" y="120" width="320" height="76" rx="9"/>
+      <text class="t b" x="500" y="144" text-anchor="middle">package generator</text>
+      <text class="t mono" x="500" y="164" text-anchor="middle">generator.go · template.go</text>
+      <text class="t s" x="500" y="182" text-anchor="middle">编排 + 模板 + 渲染函数</text>
+
+      <rect class="box model" x="700" y="120" width="260" height="76" rx="9"/>
+      <text class="t b" x="830" y="144" text-anchor="middle">package data</text>
+      <text class="t mono" x="830" y="164" text-anchor="middle">file · message · service · enum</text>
+      <text class="t s" x="830" y="182" text-anchor="middle">纯视图模型，只依赖标准库</text>
+
+      <rect class="box core" x="70" y="270" width="320" height="92" rx="9"/>
+      <text class="t b" x="230" y="294" text-anchor="middle">package registry</text>
+      <text class="t mono" x="230" y="314" text-anchor="middle">registry · file · message · field</text>
+      <text class="t mono" x="230" y="332" text-anchor="middle">enum · service</text>
+      <text class="t s" x="230" y="352" text-anchor="middle">descriptor 分析 + 类型索引 + import 解析</text>
+
+      <rect class="box" x="70" y="440" width="230" height="66" rx="9"/>
+      <text class="t b" x="185" y="464" text-anchor="middle">package options</text>
+      <text class="t mono" x="185" y="484" text-anchor="middle">ts_package.proto + .pb.go</text>
+      <text class="t s" x="185" y="500" text-anchor="middle">FileOptions 扩展（字段 50000）</text>
+
+      <rect class="box ext" x="680" y="400" width="300" height="150" rx="9"/>
+      <text class="t b" x="830" y="426" text-anchor="middle">外部依赖</text>
+      <text class="t s" x="830" y="448" text-anchor="middle">google.golang.org/protobuf（descriptorpb / plugin）</text>
+      <text class="t s" x="830" y="468" text-anchor="middle">google.golang.org/genproto · googleapis/api/annotations</text>
+      <text class="t s" x="830" y="488" text-anchor="middle">Masterminds/sprig（模板函数）</text>
+      <text class="t s" x="830" y="508" text-anchor="middle">iancoleman/strcase（字段名转换）</text>
+      <text class="t s" x="830" y="528" text-anchor="middle">sirupsen/logrus · pkg/errors</text>
+
+      <line class="edge" x1="500" y1="68" x2="500" y2="118" marker-end="url(#ar2)"/>
+      <text class="t lbl" x="510" y="98">New / Generate</text>
+
+      <line class="edge" x1="660" y1="158" x2="698" y2="158" marker-end="url(#ar2)"/>
+
+      <line class="edge" x1="400" y1="196" x2="300" y2="268" marker-end="url(#ar2)"/>
+      <text class="t lbl" x="322" y="228" text-anchor="middle">NewRegistry / Analyse</text>
+
+      <polyline class="edge" points="390,290 830,290 830,198" marker-end="url(#ar2)"/>
+      <text class="t lbl" x="610" y="282" text-anchor="middle">构建 data.File</text>
+
+      <line class="edge" x1="185" y1="362" x2="185" y2="438" marker-end="url(#ar2)"/>
+      <text class="t lbl" x="195" y="402">读取 ts_package</text>
+
+      <polyline class="edge dash" points="450,196 450,240 975,240 975,398" marker-end="url(#ar2)"/>
+      <polyline class="edge dash" points="390,340 560,340 560,470 698,470" marker-end="url(#ar2)"/>
+      <polyline class="edge dash" points="300,480 420,480 420,520 698,520" marker-end="url(#ar2)"/>
+      <text class="t lbl" x="700" y="233">sprig / strcase / logrus</text>
+      <text class="t lbl" x="568" y="416">protobuf / annotations</text>
+      <text class="t lbl" x="430" y="512">FileOptions 扩展</text>
+    </svg>
+    <div class="caption">图 2：包依赖。实线为包间 import，虚线为对第三方库/扩展描述符的依赖；data 是叶子，registry 与 generator 都指向它。</div>
+  </div>
+
+  <h3>依赖方向与职责边界</h3>
+  <ul>
+    <li><strong>main</strong> 只做协议与生命周期：读 stdin、拆参数、调 <code>generator.New</code> / <code>Generate</code>、写 stdout。它不参与任何 proto 语义。</li>
+    <li><strong>generator</strong> 是编排层。它持有 <code>registry.Registry</code>，并把 registry 产出的 <code>data.File</code> 交给模板。模板函数（<code>tsType</code>、<code>renderURL</code>）通过闭包回查 registry，所以 registry 与 generator 的耦合点集中在模板函数签名上。</li>
+    <li><strong>registry</strong> 是唯一理解 descriptor 的包。它决定类型如何命名、oneof 如何分组、HTTP 规则如何解读、import 路径如何计算。所有 protobuf 语义知识都在这里。</li>
+    <li><strong>data</strong> 是纯数据结构 + 少量命名/排序辅助函数（<code>GetModuleName</code>、<code>GetTSFileName</code>、<code>StableDependencies</code>、<code>NeedsOneOfSupport</code>）。不 import 任何 protobuf 或模板库，因此可以被 registry 和 generator 同时安全依赖。</li>
+    <li><strong>options</strong> 是自定义 file option <code>ts_package</code> 的 Go 绑定。registry 只在 <code>analyseFile</code> 里读取它，用来覆盖某个 proto 的 import 路径。</li>
+  </ul>
+
+  <div class="note good">
+    <strong>这个分层最大的好处</strong>是可测试性：<code>registry</code> 可以脱离模板单测（只要构造 descriptor），模板也可以脱离 descriptor 单测（只要构造 data.File）。
+    本项目 <code>test/oneof_test.go</code> 正是利用后者：手写一段 TS 调用生成的 oneof 类型，交给 <code>tsc</code> 做类型检查。
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="model">
+  <h2><span class="num">四</span>数据模型</h2>
+  <p class="sub">registry 的“类型索引”与 data 的“渲染视图”是两套结构，前者服务分析，后者服务模板。</p>
+
+  <div class="diagram">
+    <svg viewBox="0 0 1000 522" role="img" aria-label="数据模型关系图">
+      <defs>
+        <marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#64748b"/>
+        </marker>
+      </defs>
+
+      <rect class="box core" x="20" y="20" width="230" height="66" rx="9"/>
+      <text class="t b" x="135" y="44" text-anchor="middle">registry.Registry</text>
+      <text class="t mono" x="135" y="64" text-anchor="middle">Types[FQN] → TypeInformation</text>
+      <text class="t s" x="135" y="80" text-anchor="middle">全局索引 + 参数 + TSPackages</text>
+
+      <rect class="box model" x="390" y="20" width="220" height="66" rx="9"/>
+      <text class="t b" x="500" y="44" text-anchor="middle">data.File</text>
+      <text class="t mono" x="500" y="64" text-anchor="middle">Name · TSFileName</text>
+      <text class="t s" x="500" y="80" text-anchor="middle">一个 proto 文件对应一个</text>
+
+      <rect class="box model" x="700" y="20" width="220" height="66" rx="9"/>
+      <text class="t b" x="810" y="44" text-anchor="middle">data.Dependency</text>
+      <text class="t mono" x="810" y="64" text-anchor="middle">ModuleIdentifier</text>
+      <text class="t s" x="810" y="80" text-anchor="middle">SourceFile</text>
+
+      <rect class="box model" x="120" y="160" width="230" height="70" rx="9"/>
+      <text class="t b" x="235" y="184" text-anchor="middle">data.Message</text>
+      <text class="t mono" x="235" y="204" text-anchor="middle">Name · FQType · Fields</text>
+      <text class="t s" x="235" y="221" text-anchor="middle">NonOneOfFields · OneOfFieldsGroups</text>
+
+      <rect class="box model" x="520" y="160" width="220" height="70" rx="9"/>
+      <text class="t b" x="630" y="184" text-anchor="middle">data.Service</text>
+      <text class="t mono" x="630" y="204" text-anchor="middle">Name · Methods</text>
+      <text class="t s" x="630" y="221" text-anchor="middle">每个 service 一个</text>
+
+      <rect class="box model" x="20" y="300" width="200" height="64" rx="9"/>
+      <text class="t b" x="120" y="324" text-anchor="middle">data.Field</text>
+      <text class="t mono" x="120" y="344" text-anchor="middle">Name · Type · IsRepeated</text>
+      <text class="t s" x="120" y="360" text-anchor="middle">IsOneOfField · OneOfIndex</text>
+
+      <rect class="box model" x="250" y="300" width="180" height="64" rx="9"/>
+      <text class="t b" x="340" y="324" text-anchor="middle">data.Enum</text>
+      <text class="t mono" x="340" y="344" text-anchor="middle">Name · Values</text>
+      <text class="t s" x="340" y="360" text-anchor="middle">字符串枚举</text>
+
+      <rect class="box model" x="520" y="300" width="220" height="64" rx="9"/>
+      <text class="t b" x="630" y="324" text-anchor="middle">data.Method</text>
+      <text class="t mono" x="630" y="344" text-anchor="middle">URL · HTTPMethod · Input/Output</text>
+      <text class="t s" x="630" y="360" text-anchor="middle">HTTPRequestBody · Streaming</text>
+
+      <rect class="box model" x="780" y="300" width="180" height="64" rx="9"/>
+      <text class="t b" x="870" y="324" text-anchor="middle">MethodArgument</text>
+      <text class="t mono" x="870" y="344" text-anchor="middle">Type · IsExternal</text>
+      <text class="t s" x="870" y="360" text-anchor="middle">请求/响应类型</text>
+
+      <line class="edge" x1="250" y1="53" x2="388" y2="53" marker-end="url(#ar3)"/>
+      <text class="t lbl" x="320" y="45" text-anchor="middle">产出</text>
+
+      <line class="edge" x1="640" y1="53" x2="698" y2="53" marker-end="url(#ar3)"/>
+      <text class="t lbl" x="669" y="45" text-anchor="middle">1..*</text>
+
+      <line class="edge" x1="410" y1="86" x2="300" y2="158" marker-end="url(#ar3)"/>
+      <text class="t lbl" x="338" y="126" text-anchor="middle">Messages 1..*</text>
+
+      <line class="edge" x1="560" y1="86" x2="610" y2="158" marker-end="url(#ar3)"/>
+      <text class="t lbl" x="600" y="126" text-anchor="middle">Services 1..*</text>
+
+      <line class="edge" x1="190" y1="230" x2="135" y2="298" marker-end="url(#ar3)"/>
+      <text class="t lbl" x="145" y="268" text-anchor="middle">Fields 1..*</text>
+
+      <line class="edge" x1="290" y1="230" x2="335" y2="298" marker-end="url(#ar3)"/>
+      <text class="t lbl" x="330" y="268" text-anchor="middle">Enums</text>
+
+      <line class="edge" x1="630" y1="230" x2="630" y2="298" marker-end="url(#ar3)"/>
+      <text class="t lbl" x="640" y="268">Methods 1..*</text>
+
+      <line class="edge" x1="740" y1="332" x2="778" y2="332" marker-end="url(#ar3)"/>
+      <text class="t lbl" x="759" y="324" text-anchor="middle">1..*</text>
+    </svg>
+    <div class="caption">图 3：核心数据结构。Message 通过 OneOfFieldsGroups（oneof index → 字段列表）保存分组信息；枚举与嵌套消息都会被扁平化到 File 顶层。</div>
+  </div>
+
+  <h3>两套结构的区别</h3>
+  <table>
+    <tr><th style="width:230px">结构</th><th style="width:230px">位置</th><th>关键内容与用途</th></tr>
+    <tr>
+      <td><code>Registry</code></td><td><code>registry/registry.go:33</code></td>
+      <td>分析期的全局状态：<code>Types map[string]*TypeInformation</code>（FQN → 类型信息）、<code>FilesToGenerate</code>、import 根与别名、fetch 模块路径、<code>UseProtoNames</code>、<code>TSPackages</code>（proto 文件 → 自定义 TS 包路径）。</td>
+    </tr>
+    <tr>
+      <td><code>TypeInformation</code></td><td><code>registry/registry.go:163</code></td>
+      <td>一个已注册类型的全部元数据：<code>FullyQualifiedName</code>、<code>Package</code>、<code>File</code>、<code>PackageIdentifier</code>（TS 里的扁平名字）、<code>LocalIdentifier</code>（原名）、<code>ProtoType</code>、<code>IsMapEntry</code>、<code>KeyType</code>/<code>ValueType</code>。</td>
+    </tr>
+    <tr>
+      <td><code>data.File</code></td><td><code>data/file.go:11</code></td>
+      <td>模板的根对象：<code>Dependencies</code>、<code>Enums</code>、<code>Messages</code>、<code>Services</code>、<code>Name</code>、<code>TSFileName</code>、<code>ExternalDependingTypes</code>、<code>EnableStylingCheck</code>。辅助方法：<code>StableDependencies</code>、<code>NeedsOneOfSupport</code>、<code>IsEmpty</code>。</td>
+    </tr>
+    <tr>
+      <td><code>data.Message</code></td><td><code>data/message.go:4</code></td>
+      <td><code>Name</code>（扁平名）、<code>FQType</code>、<code>Fields</code>、<code>NonOneOfFields</code>、<code>OneOfFieldsGroups map[int32][]*Field</code>、<code>OneOfFieldsNames map[int32]string</code>、<code>HasOneOfFields()</code>。</td>
+    </tr>
+    <tr>
+      <td><code>data.Field</code></td><td><code>data/message.go:59</code></td>
+      <td><code>Name</code>、<code>Type</code>（内部为短类型名，外部为 FQN，交给渲染期解析）、<code>IsExternal</code>、<code>IsRepeated</code>、<code>IsOneOfField</code>、<code>OneOfIndex</code>。</td>
+    </tr>
+    <tr>
+      <td><code>data.Enum</code></td><td><code>data/enum.go:6</code></td>
+      <td><code>Name</code> + <code>Values []string</code>。生成 TS 字符串枚举；proto 的数值与 alias 信息被丢弃。</td>
+    </tr>
+    <tr>
+      <td><code>data.Service</code> / <code>Method</code> / <code>MethodArgument</code></td><td><code>data/service.go</code></td>
+      <td>方法名、URL、HTTP 方法、body 路径、输入/输出类型、是否 server/client streaming。辅助谓词：<code>NeedsFetchModule</code>、<code>HasUnaryCallMethod</code>、<code>HasServerStreamingMethod</code>。</td>
+    </tr>
+    <tr>
+      <td><code>data.Dependency</code></td><td><code>data/file.go:79</code></td>
+      <td><code>ModuleIdentifier</code>（如 <code>GoogleProtobufTimestamp</code>）与 <code>SourceFile</code>（import 说明符）。渲染为 <code>import * as X from "..."</code>。</td>
+    </tr>
+  </table>
+
+  <div class="note warn">
+    <strong>注意：</strong><code>data.Message</code> 仍保留 <code>Nested</code>、<code>Messages</code>、<code>Enums []*NestedEnum</code> 字段，
+    但当前实现把所有嵌套 message/enum 都扁平化后追加到 <code>data.File</code> 顶层，这些字段实际上不再被填充或渲染，属于历史遗留。
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="files">
+  <h2><span class="num">五</span>目录与文件</h2>
+  <p class="sub">vendored 源码共 62 个文件。以下按目录列出职责；行数为 <code>wc -l</code> 实测。</p>
+
+  <div class="tree"><span class="dir">third_party/protoc-gen-grpc-gateway-ts/</span>
+├── main.go                          <span class="cm"># 插件入口：stdin/stdout 协议、参数、日志</span>
+├── go.mod / go.sum                  <span class="cm"># module github.com/grpc-ecosystem/protoc-gen-grpc-gateway-ts, go 1.14</span>
+├── README.md                        <span class="cm"># 用法、参数、生成物说明</span>
+├── LICENSE                          <span class="cm"># Apache-2.0</span>
+├── CODEOWNERS                       <span class="cm"># 上游维护者</span>
+├── .goreleaser.yml                  <span class="cm"># 多平台 release 构建</span>
+├── .gitignore
+├── .github/workflows/main.yml       <span class="cm"># CI：Go + Node + protoc + lint + 测试</span>
+├── <span class="dir">generator/</span>
+│   ├── generator.go                 <span class="cm"># 编排：Analyse → 渲染 → 组装响应</span>
+│   └── template.go                  <span class="cm"># 文件模板 + fetch 模板 + FuncMap</span>
+├── <span class="dir">registry/</span>
+│   ├── registry.go                  <span class="cm"># 参数、类型索引、Analyse、import 解析</span>
+│   ├── file.go                      <span class="cm"># 单文件分析、fetch 依赖、同包依赖</span>
+│   ├── message.go                   <span class="cm"># message 递归、map entry、oneof 分组</span>
+│   ├── field.go                     <span class="cm"># proto 字段类型 → 中间类型串</span>
+│   ├── enum.go                      <span class="cm"># 枚举注册与扁平化</span>
+│   └── service.go                   <span class="cm"># HTTP annotation → method/url/body</span>
+├── <span class="dir">data/</span>
+│   ├── file.go                      <span class="cm"># File / Dependency / Type 接口 + 命名工具</span>
+│   ├── message.go                   <span class="cm"># Message / Field / MapEntryType / NestedEnum</span>
+│   ├── service.go                   <span class="cm"># Service / Method / MethodArgument</span>
+│   └── enum.go                      <span class="cm"># Enum</span>
+├── <span class="dir">options/</span>
+│   ├── ts_package.proto             <span class="cm"># FileOptions 扩展 ts_package = 50000</span>
+│   ├── ts_package.pb.go             <span class="cm"># 生成的 Go 绑定</span>
+│   └── gen.sh                       <span class="cm"># 重新生成 pb.go</span>
+├── <span class="dir">test/</span>
+│   └── oneof_test.go                <span class="cm"># 用 tsc 验证 oneof 生成结果可用</span>
+├── <span class="dir">testdata/</span>                      <span class="cm"># 手工生成夹具</span>
+│   ├── log.proto                    <span class="cm"># 含嵌套 message/enum、oneof、repeated</span>
+│   ├── environment.proto            <span class="cm"># 跨包枚举</span>
+│   ├── datasource/datasource.proto  <span class="cm"># 跨目录枚举</span>
+│   ├── Makefile                     <span class="cm"># 调 protoc 跑插件</span>
+│   ├── tsconfig.json
+│   └── .gitignore
+├── <span class="dir">integration_tests/</span>              <span class="cm"># 端到端：Go gateway server + 浏览器 TS 测试</span>
+│   ├── service.proto / msg.proto / empty.proto
+│   ├── service.pb.go / service.pb.gw.go / msg.pb.go
+│   ├── main.go / service.go
+│   ├── integration_test.ts
+│   ├── karma.conf.js / karma.conf.ci.js / karma.conf.common.js
+│   ├── package.json / package-lock.json / tsconfig.json
+│   ├── tools.go
+│   ├── scripts/{gen-protos,gen-server-proto,source,test-ci,test}.sh
+│   ├── google/{api,protobuf,rpc}/*.proto   <span class="cm"># 独立编译所需的 WKT/annotations</span>
+│   ├── README.md / .gitignore
+└── ...
+</div>
+
+  <h3>根目录</h3>
+  <table>
+    <tr><th style="width:230px">文件</th><th class="num" style="width:64px">行数</th><th>作用</th></tr>
+    <tr><td><code>main.go</code></td><td class="num">99</td><td>插件入口。读 stdin → 反序列化 <code>CodeGeneratorRequest</code>；<code>getParamsMap</code> 拆 <code>k=v,k=v</code>；配置 logrus；调用 generator；序列化响应到 stdout。所有错误 <code>panic</code>。也处理 <code>logtostderr</code>、<code>loglevel</code>。</td></tr>
+    <tr><td><code>go.mod</code> / <code>go.sum</code></td><td class="num">—</td><td>Go 1.14 模块。依赖 <code>golang/protobuf</code>（旧 plugin API）、<code>grpc-gateway v1.15.2</code>（annotations）、<code>sprig</code>、<code>strcase</code>、<code>logrus</code>、<code>pkg/errors</code>、<code>testify</code>、<code>google.golang.org/protobuf</code>。</td></tr>
+    <tr><td><code>README.md</code></td><td class="num">—</td><td>安装、protoc 调用示例、参数表、与 grpc-gateway 的关系、生成物命名。</td></tr>
+    <tr><td><code>LICENSE</code></td><td class="num">—</td><td>Apache License 2.0。</td></tr>
+    <tr><td><code>CODEOWNERS</code></td><td class="num">—</td><td>上游代码所有者声明。</td></tr>
+    <tr><td><code>.goreleaser.yml</code></td><td class="num">—</td><td>为 Linux/macOS/Windows 构建并发布插件二进制。</td></tr>
+    <tr><td><code>.github/workflows/main.yml</code></td><td class="num">—</td><td>CI：Ubuntu + Node 12 + Go ^1.18 + protoc + golangci-lint v1.46；<code>cd testdata && make protos</code>、<code>go test ./...</code>，随后跑集成测试；tag 触发 goreleaser。</td></tr>
+    <tr><td><code>.gitignore</code></td><td class="num">—</td><td>忽略构建产物与 testdata 生成物。</td></tr>
+  </table>
+
+  <h3>generator/ — 编排与模板</h3>
+  <table>
+    <tr><th style="width:230px">文件</th><th class="num" style="width:64px">行数</th><th>作用</th></tr>
+    <tr><td><code>generator.go</code></td><td class="num">132</td><td>定义 <code>TypeScriptGRPCGatewayGenerator</code>（持有 Registry 与 <code>EnableStylingCheck</code>）。<code>New</code> 创建 registry；<code>Generate</code> 调 Analyse、遍历文件、调用模板；<code>generateFile</code> 处理空文件与 TrimSpace；<code>generateFetchModule</code> 渲染 <code>fetch.pb.ts</code>。</td></tr>
+    <tr><td><code>template.go</code></td><td class="num">577</td><td>全部渲染逻辑。包含：<code>tmpl</code>（文件模板，定义 dependencies/enums/messages/services 四个子模板）、<code>fetchTmpl</code>（运行时）、<code>GetTemplate</code>/<code>GetFetchModuleTemplate</code>，以及 <code>fieldName</code>、<code>renderURL</code>、<code>buildInitReq</code>、<code>tsType</code>、<code>mapScalaType</code>、<code>include</code>。</td></tr>
+  </table>
+
+  <h3>registry/ — descriptor 分析</h3>
+  <table>
+    <tr><th style="width:230px">文件</th><th class="num" style="width:64px">行数</th><th>作用</th></tr>
+    <tr><td><code>registry.go</code></td><td class="num">391</td><td>参数解析（import 根/别名、fetch 目录、use_proto_names）、<code>Registry</code> 与 <code>TypeInformation</code> 定义、<code>Analyse</code> 两遍流程、<code>isExternalDependenciesOutsidePackage</code>、<code>findRootAliasForPath</code>、<code>getSourceFileForImport</code>、<code>collectExternalDependenciesFromData</code>。</td></tr>
+    <tr><td><code>file.go</code></td><td class="num">110</td><td><code>analyseFile</code>：设置 <code>Name</code>/<code>TSFileName</code>，读取 <code>ts_package</code>，依次分析 enum/message/service，追加 fetch 依赖，最后标记同包跨文件类型为 external。</td></tr>
+    <tr><td><code>message.go</code></td><td class="num">82</td><td><code>analyseMessage</code>：注册 message；识别 map entry（记录 key/value 类型后直接返回，不生成 Message）；递归嵌套 message/enum；记录 oneof 声明；逐字段分析；把 message 追加到文件顶层（扁平化）。</td></tr>
+    <tr><td><code>field.go</code></td><td class="num">94</td><td><code>getFieldType</code>：把 <code>FieldDescriptorProto.Type</code> 映射为中间类型串（<code>int32</code>、<code>string</code>、<code>bytes</code>…；message/enum 保留 FQN）。<code>analyseField</code> 填充 Field、判断 external、维护 oneof 分组与 NonOneOfFields。</td></tr>
+    <tr><td><code>enum.go</code></td><td class="num">31</td><td><code>analyseEnumType</code>：注册枚举 FQN，按父链拼出扁平名字，把值名列表追加到文件顶层。</td></tr>
+    <tr><td><code>service.go</code></td><td class="num">133</td><td><code>analyseService</code>：跳过 client streaming；解析 <code>google.api.http</code>；无注解时默认 <code>POST /&lt;package&gt;.&lt;Service&gt;/&lt;Method&gt;</code>；处理 body；记录 streaming 标志；注册 service 类型。</td></tr>
+  </table>
+
+  <h3>data/ — 模板视图模型</h3>
+  <table>
+    <tr><th style="width:230px">文件</th><th class="num" style="width:64px">行数</th><th>作用</th></tr>
+    <tr><td><code>file.go</code></td><td class="num">128</td><td><code>File</code>、<code>Dependency</code>、<code>Type</code> 接口、<code>TypeInfo</code>；命名工具 <code>GetModuleName</code>（package + 文件基名 → UpperCamel）、<code>GetTSFileName</code>（<code>x.proto</code> → <code>x.pb.ts</code>）；排序/判空/oneof 支持判断。</td></tr>
+    <tr><td><code>message.go</code></td><td class="num">113</td><td><code>Message</code>、<code>NestedEnum</code>、<code>Field</code>、<code>MapEntryType</code>。所有类型都实现 <code>Type</code> 接口，模板通过 <code>tsType</code> 统一取类型信息。</td></tr>
+    <tr><td><code>service.go</code></td><td class="num">93</td><td><code>Service</code>、<code>Services</code>、<code>Method</code>、<code>MethodArgument</code>；<code>NeedsFetchModule</code> 决定是否生成运行时。</td></tr>
+    <tr><td><code>enum.go</code></td><td class="num">23</td><td><code>Enum</code>：扁平名 + 值名列表。</td></tr>
+  </table>
+
+  <h3>options/ — 自定义 file option</h3>
+  <table>
+    <tr><th style="width:230px">文件</th><th class="num" style="width:64px">行数</th><th>作用</th></tr>
+    <tr><td><code>ts_package.proto</code></td><td class="num">11</td><td>扩展 <code>google.protobuf.FileOptions</code>，字段号 50000，类型 string。允许 proto 作者写 <code>option (ts_package) = "@acme/gen/foo";</code> 直接指定生成文件里的 import 说明符。</td></tr>
+    <tr><td><code>ts_package.pb.go</code></td><td class="num">95</td><td>上述扩展的 Go 绑定（生成代码）。</td></tr>
+    <tr><td><code>gen.sh</code></td><td class="num">—</td><td>重新生成 <code>ts_package.pb.go</code> 的脚本。</td></tr>
+  </table>
+
+  <h3>test/ 与 testdata/</h3>
+  <table>
+    <tr><th style="width:230px">文件</th><th class="num" style="width:64px">行数</th><th>作用</th></tr>
+    <tr><td><code>test/oneof_test.go</code></td><td class="num">114</td><td>先确保 testdata 已生成，再写一段使用 oneof 字段的 <code>valid.ts</code>，运行 <code>tsc</code> 断言退出码为 0——验证 oneof 的“只能设置一个成员”在类型层面成立。</td></tr>
+    <tr><td><code>testdata/log.proto</code></td><td class="num">88</td><td>主夹具：嵌套 message（StackTrace/Exception）、嵌套 enum（Level）、oneof（application/service）、repeated、跨文件枚举引用。</td></tr>
+    <tr><td><code>testdata/environment.proto</code></td><td class="num">7</td><td>同目录跨文件枚举 <code>Environment</code>。</td></tr>
+    <tr><td><code>testdata/datasource/datasource.proto</code></td><td class="num">9</td><td>子目录枚举 <code>DataSource</code>，验证跨目录 import 路径。</td></tr>
+    <tr><td><code>testdata/Makefile</code></td><td class="num">9</td><td><code>protoc --grpc-gateway-ts_out=logtostderr=true,loglevel=debug:./ ...</code>，手工生成夹具。</td></tr>
+    <tr><td><code>testdata/tsconfig.json</code></td><td class="num">—</td><td>让 <code>tsc</code> 能找到生成的 <code>.pb.ts</code>。</td></tr>
+    <tr><td><code>testdata/.gitignore</code></td><td class="num">—</td><td>忽略生成的 <code>*.pb.ts</code>。</td></tr>
+  </table>
+
+  <h3>integration_tests/ — 端到端</h3>
+  <table>
+    <tr><th style="width:270px">文件</th><th class="num" style="width:64px">行数</th><th>作用</th></tr>
+    <tr><td><code>service.proto</code></td><td class="num">142</td><td>覆盖 unary、server streaming、错误、二进制、GET/POST/PATCH/DELETE、URL 查询参数、零值查询参数、跨包消息等场景。</td></tr>
+    <tr><td><code>msg.proto</code> / <code>empty.proto</code></td><td class="num">14 / 3</td><td>请求/响应消息与空消息夹具。</td></tr>
+    <tr><td><code>service.pb.go</code></td><td class="num">2012</td><td>protoc-gen-go 生成的 gRPC 服务端代码。</td></tr>
+    <tr><td><code>service.pb.gw.go</code></td><td class="num">1227</td><td>protoc-gen-grpc-gateway 生成的 HTTP 网关转发代码。</td></tr>
+    <tr><td><code>msg.pb.go</code></td><td class="num">271</td><td>消息的 Go 绑定。</td></tr>
+    <tr><td><code>main.go</code></td><td class="num">83</td><td>启动进程内 gRPC server + grpc-gateway v1 mux + CORS，供浏览器测试访问。</td></tr>
+    <tr><td><code>service.go</code></td><td class="num">109</td><td>测试服务的具体实现（自增、流式、失败、二进制回显等）。</td></tr>
+    <tr><td><code>integration_test.ts</code></td><td class="num">90</td><td>调用生成的 TS 客户端，断言返回值、错误、流式回调、二进制 base64 往返。</td></tr>
+    <tr><td><code>karma.conf*.js</code></td><td class="num">—</td><td>浏览器测试运行器配置（本地 / CI / 公共部分）。</td></tr>
+    <tr><td><code>package.json</code> / <code>package-lock.json</code></td><td class="num">31 / —</td><td>TypeScript、karma、jasmine、ts-loader 等前端测试依赖。</td></tr>
+    <tr><td><code>tsconfig.json</code></td><td class="num">—</td><td>集成测试的 TS 编译配置。</td></tr>
+    <tr><td><code>tools.go</code></td><td class="num">9</td><td>用 build tag 固定 protoc-gen-go / grpc-gateway 工具版本。</td></tr>
+    <tr><td><code>scripts/gen-protos.sh</code></td><td class="num">6</td><td>生成 TS 客户端（调用本插件）。</td></tr>
+    <tr><td><code>scripts/gen-server-proto.sh</code></td><td class="num">15</td><td>生成 Go 服务端与 gateway 代码。</td></tr>
+    <tr><td><code>scripts/source.sh</code></td><td class="num">20</td><td>设置 PATH/环境变量等公共 shell 片段。</td></tr>
+    <tr><td><code>scripts/test.sh</code> / <code>test-ci.sh</code></td><td class="num">6 / 8</td><td>本地与 CI 的测试入口。</td></tr>
+    <tr><td><code>google/**/*.proto</code></td><td class="num">—</td><td>为脱离系统 protoc include 路径而内置的 annotations、WKT、status 定义。</td></tr>
+    <tr><td><code>README.md</code> / <code>.gitignore</code></td><td class="num">—</td><td>集成测试说明与忽略项。</td></tr>
+  </table>
+</section>
+
+<!-- ============================================================ -->
+<section id="mechanisms">
+  <h2><span class="num">六</span>关键机制</h2>
+  <p class="sub">理解这几处，基本就理解了整个插件。</p>
+
+  <h3>6.1 两遍扫描：先建索引，再解析 import</h3>
+  <p>
+    <code>Registry.Analyse</code> 的第一遍遍历 <code>req.GetProtoFile()</code>——注意是请求里的<strong>全部</strong>文件，
+    包括被 import 但不在 <code>file_to_generate</code> 里的文件。每个文件都会产出 <code>*data.File</code>，
+    但后续只有 <code>FilesToGenerate</code> 中的文件会被渲染。这样做的原因是：类型索引必须覆盖依赖图里的所有类型，
+    否则跨文件引用无法解析。
+  </p>
+  <p>
+    第一遍结束时，<code>Registry.Types</code> 才完整；第二遍 <code>collectExternalDependenciesFromData</code>
+    按 <code>Package + "|" + File</code> 去重，把每个外部类型变成一条 <code>Dependency</code>
+    （<code>ModuleIdentifier</code> + <code>SourceFile</code>），追加到对应 <code>File.Dependencies</code>。
+  </p>
+
+  <h3>6.2 类型解析：<code>tsType</code></h3>
+  <p>
+    模板不直接理解 proto 类型。<code>data.Field.Type</code> 可能是标量短名（<code>int32</code>、<code>bytes</code>…）、
+    内部类型的 FQN（<code>.pkg.Msg</code>，<code>IsExternal=false</code>）或外部类型的 FQN（<code>IsExternal=true</code>）。
+    渲染时 <code>tsType</code> 回查 <code>Registry.Types</code>，按以下规则输出：
+  </p>
+  <table>
+    <tr><th style="width:260px">proto 类型</th><th>TypeScript</th><th>说明</th></tr>
+    <tr><td><code>string</code></td><td><code>string</code></td><td rowspan="2">64 位整数也输出 <code>string</code>，避免 JS number 精度丢失</td></tr>
+    <tr><td><code>int64</code> / <code>uint64</code> / <code>sint64</code> / <code>fixed64</code> / <code>sfixed64</code></td><td><code>string</code></td></tr>
+    <tr><td>32 位整数、<code>float</code>、<code>double</code></td><td><code>number</code></td><td>含 <code>int32/sint32/uint32/fixed32/sfixed32</code></td></tr>
+    <tr><td><code>bool</code></td><td><code>boolean</code></td><td></td></tr>
+    <tr><td><code>bytes</code></td><td><code>Uint8Array</code></td><td>发送时由 <code>fm.replacer</code> 转 base64</td></tr>
+    <tr><td>map entry</td><td><code>{[key: K]: V}</code></td><td>key/value 递归 <code>tsType</code></td></tr>
+    <tr><td>同文件类型</td><td><code>PackageIdentifier</code></td><td>如 <code>WidgetNested</code></td></tr>
+    <tr><td>跨文件类型</td><td><code>ModuleIdentifier.PackageIdentifier</code></td><td>如 <code>GoogleProtobufTimestamp.Timestamp</code></td></tr>
+    <tr><td>repeated</td><td>基础类型 + <code>[]</code></td><td>如 <code>string[]</code>、<code>WidgetNested[]</code></td></tr>
+  </table>
+  <p>
+    模板中所有 message 字段都写成可选（<code>field?: T</code>）。oneof 字段在
+    <code>Base&lt;Name&gt;</code> 之外，通过 <code>OneOf&lt;{...}&gt;</code> 交叉类型表达“恰好设置一个或全不设”。
+  </p>
+
+  <h3>6.3 命名与扁平化</h3>
+  <table>
+    <tr><th style="width:230px">对象</th><th>规则</th><th>示例</th></tr>
+    <tr>
+      <td>输出文件名</td>
+      <td><code>GetTSFileName</code>：把 <code>.proto</code> 后缀换成 <code>.pb.ts</code>，目录保持不变</td>
+      <td><code>compare/v1/widget.proto</code> → <code>compare/v1/widget.pb.ts</code></td>
+    </tr>
+    <tr>
+      <td>message / enum 的 TS 名</td>
+      <td><code>getNameOfPackageLevelIdentifier</code>：父链名字直接拼接 + 自身名字；嵌套类型因此被“抬”到文件顶层</td>
+      <td><code>Widget.Nested.State</code> → <code>WidgetNestedState</code></td>
+    </tr>
+    <tr>
+      <td>字段名</td>
+      <td>默认 <code>strcase.ToLowerCamel</code>；<code>use_proto_names=true</code> 时保留原名。<code>json_name</code> 被忽略</td>
+      <td><code>created_at</code> → <code>createdAt</code>；<code>name</code> 的 <code>json_name="display_name"</code> 不生效</td>
+    </tr>
+    <tr>
+      <td>模块标识 <code>ModuleIdentifier</code></td>
+      <td><code>GetModuleName</code>：package 各段首字母大写拼接 + 文件基名首字母大写</td>
+      <td><code>package compare.v1</code> + <code>widget.proto</code> → <code>CompareV1Widget</code></td>
+    </tr>
+    <tr>
+      <td>枚举值</td>
+      <td>TS 字符串枚举，值 = proto 枚举项名字</td>
+      <td><code>STATE_ON = "STATE_ON"</code></td>
+    </tr>
+  </table>
+  <div class="note warn">
+    扁平化没有冲突检测：嵌套 <code>Outer.Inner</code> 与顶层 <code>Outer_Inner</code> 都会得到 <code>OuterInner</code>，
+    生成的文件会出现重复声明（<code>tsc</code> TS2300）。这是该命名策略的结构性代价。
+  </div>
+
+  <h3>6.4 import 路径解析</h3>
+  <p>
+    生成文件里的 import 说明符不是由输出目录直接算出来的，而是依赖<strong>磁盘上的 proto 源码树</strong>：
+  </p>
+  <ol>
+    <li><code>ts_import_roots</code>（默认 <code>"."</code>，分号分隔）给出若干查找根；</li>
+    <li>对每个外部类型，用 <code>os.Stat(root + typeInfo.File)</code> 找到第一个包含该 proto 的根；</li>
+    <li>若对应位置配置了 <code>ts_import_root_aliases</code>，用别名替换绝对根前缀；否则用 <code>filepath.Rel</code> 计算源文件到目标文件的相对路径，去掉 <code>.ts</code> 后缀；</li>
+    <li>如果 proto 文件带 <code>option (ts_package) = "..."</code>，直接使用该字符串，跳过以上计算。</li>
+  </ol>
+  <p>
+    fetch 运行时走另一条路径：<code>addFetchModuleDependencies</code> 把 <code>fetch_module_directory</code>
+    绝对化后，同样经根/别名机制算出相对路径，模块标识固定为 <code>fm</code>。
+  </p>
+  <div class="note warn">
+    这意味着生成结果与运行目录、源码树布局绑定：<code>ts_import_roots</code> 不对时会算出错误路径；
+    路径使用 <code>filepath</code>，在 Windows 上会生成反斜杠 import，跨平台产物不一致。
+  </div>
+
+  <h3>6.5 HTTP 规则 → 客户端方法</h3>
+  <p>
+    <code>analyseService</code> 读取 <code>google.api.http</code> 扩展：
+  </p>
+  <ul>
+    <li>只识别 <code>get/post/put/patch/delete</code> 五种 pattern，其他（如 <code>custom</code>）会 <code>panic</code>；</li>
+    <li>只读取顶层 rule，<code>additional_bindings</code> 被忽略；</li>
+    <li>没有注解的方法不跳过，而是默认 <code>POST /&lt;package&gt;.&lt;Service&gt;/&lt;Method&gt;</code>（与 grpc-gateway 的实际行为不一致，属于该插件的约定）；</li>
+    <li>client streaming 方法直接跳过；server streaming 保留，生成 <code>fetchStreamingRequest</code>；</li>
+    <li>body：GET 固定为空串；其他方法取 <code>rule.body</code>；<code>"*"</code> 或未注解时发送整个请求对象。</li>
+  </ul>
+  <p>
+    URL 渲染：路径里的 <code>{field}</code> 被替换为模板字符串 <code>${req["fieldName"]}</code>；
+    GET 方法再追加 <code>${fm.renderURLSearchParams(req, [...])}</code>，由运行时把剩余字段展开成查询串（会丢弃零值）。
+  </p>
+
+  <h3>6.6 oneof 的渲染</h3>
+  <p>
+    分析阶段按 <code>oneof_index</code> 把字段分到 <code>OneOfFieldsGroups</code>。模板为每个含 oneof 的 message 生成：
+  </p>
+  <pre><code><span class="c">// data.Message 有 oneof 时</span>
+type BaseWidget = {
+  id?: string
+  createdAt?: GoogleProtobufTimestamp.Timestamp
+  <span class="c">// 非 oneof 字段</span>
+}
+
+export type Widget = BaseWidget
+  &amp; OneOf&lt;{ simple: string; nested: WidgetNested }&gt;</code></pre>
+  <p>
+    同时文件顶部按需输出一次 <code>Absent</code> / <code>OneOf</code> 辅助类型。<code>OneOf&lt;T&gt;</code> 的含义是
+    “所有键都不设”或“恰好设置 <code>T</code> 的一个键，其余键为 <code>undefined</code>”。
+    多个 oneof 会生成多个 <code>&amp; OneOf&lt;…&gt;</code>，因此各组的独立性与组合都正确。
+  </p>
+
+  <h3>6.7 模板系统</h3>
+  <p>
+    生成器使用 <code>text/template</code>，文件模板与 fetch 运行时模板都以嵌入字符串写在 <code>template.go</code> 中。
+    文件模板被划分为四个具名子模板，由 <code>include</code> 函数串联：
+  </p>
+  <table>
+    <tr><th style="width:180px">子模板</th><th>内容</th></tr>
+    <tr><td><code>dependencies</code></td><td>逐条输出 <code>import * as Module from "SourceFile"</code></td></tr>
+    <tr><td><code>enums</code></td><td>字符串枚举</td></tr>
+    <tr><td><code>messages</code></td><td><code>Base&lt;Name&gt;</code> + <code>OneOf</code> 交叉类型，或普通 <code>type</code></td></tr>
+    <tr><td><code>services</code></td><td>静态方法类，调用 <code>fm.fetchReq</code> / <code>fm.fetchStreamingRequest</code></td></tr>
+  </table>
+  <p>自定义函数：</p>
+  <ul>
+    <li><code>tsType</code>：类型解析（见 6.2）；</li>
+    <li><code>fieldName</code>：字段名 camelCase 或保留原名；</li>
+    <li><code>renderURL</code>：路径参数替换 + GET 查询串；</li>
+    <li><code>buildInitReq</code>：拼 <code>method</code> 与 <code>body</code>；</li>
+    <li><code>include</code>：执行子模板并返回字符串（借自 Helm）；</li>
+    <li>其余来自 <code>sprig.TxtFuncMap()</code>（如 <code>add</code>、<code>lt</code>、<code>len</code>）。</li>
+  </ul>
+  <p>
+    默认情况下模板在文件尾追加 <code>/* eslint-disable */</code> 与 <code>// @ts-nocheck</code>；
+    <code>enable_styling_check=true</code> 可关闭，用于集成测试中让 ESLint/tsc 真正检查生成代码。
+  </p>
+
+  <h3>6.8 fetch.pb.ts 运行时</h3>
+  <p>
+    运行时只在“存在 unary 或 server-streaming 方法”时生成，每次调用最多一份，路径由
+    <code>fetch_module_directory</code> + <code>fetch_module_filename</code> 决定。它提供：
+  </p>
+  <ul>
+    <li><code>InitReq</code>：<code>fetch</code> 选项 + 可选的 <code>pathPrefix</code>；</li>
+    <li><code>replacer</code>：把 <code>Uint8Array</code> 转 base64，保证 <code>JSON.stringify</code> 可序列化；</li>
+    <li><code>fetchReq&lt;S,R&gt;</code>：JSON 请求 → 解析 JSON 响应；非 2xx 时读取 <code>error.message</code> 抛错；</li>
+    <li><code>fetchStreamingRequest&lt;S,R&gt;</code>：用 <code>TextDecoderStream</code> + 自定义 <code>TransformStream</code> 解析 NDJSON，逐条回调；</li>
+    <li><code>renderURLSearchParams</code> / <code>flattenRequestPayload</code>：对象扁平化、丢弃零值、跳过路径参数、数组用 <code>append</code>。</li>
+  </ul>
+</section>
+
+<!-- ============================================================ -->
+<section id="params">
+  <h2><span class="num">七</span>参数</h2>
+  <p class="sub">通过 <code>--grpc-gateway-ts_out=key=value,key=value:outdir</code> 传入。</p>
+  <table>
+    <tr><th style="width:230px">参数</th><th style="width:160px">默认</th><th>作用</th></tr>
+    <tr><td><code>ts_import_roots</code></td><td><code>.</code></td><td>分号分隔的 import 查找根。生成时用 <code>os.Stat(root/protoPath)</code> 决定使用哪个根，并据此计算相对路径。</td></tr>
+    <tr><td><code>ts_import_root_aliases</code></td><td>空</td><td>分号分隔，与 roots 按下标对应。非空时用别名替换绝对根前缀，而不是生成相对路径（适合 <code>@/...</code> 之类的路径别名）。</td></tr>
+    <tr><td><code>fetch_module_directory</code></td><td><code>.</code></td><td><code>fetch.pb.ts</code> 的输出目录；同时参与相对 import 计算。</td></tr>
+    <tr><td><code>fetch_module_filename</code></td><td><code>fetch.pb.ts</code></td><td>运行时文件名。</td></tr>
+    <tr><td><code>use_proto_names</code></td><td><code>false</code></td><td><code>true</code> 时字段名保持 proto 原名；否则 <code>strcase.ToLowerCamel</code>。</td></tr>
+    <tr><td><code>enable_styling_check</code></td><td><code>false</code></td><td><code>true</code> 时不输出 <code>eslint-disable</code> / <code>@ts-nocheck</code>，让生成代码接受 lint 与 tsc 检查。</td></tr>
+    <tr><td><code>logtostderr</code></td><td><code>false</code></td><td>main.go 处理：日志写 stderr 而非文件。</td></tr>
+    <tr><td><code>loglevel</code></td><td><code>info</code></td><td>main.go 处理：<code>debug/info/warn/error</code> 等。</td></tr>
+  </table>
+  <div class="note warn">
+    参数解析非常朴素：<code>strings.Split(parameter, ",")</code> 后按第一个 <code>=</code> 切分，不做 URL 解码或转义。
+    参数值里若含逗号/等号会出错。
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="output">
+  <h2><span class="num">八</span>生成结果示例</h2>
+  <p class="sub">取自 <code>example-compare/protoc-gen-grpc-gateway-ts/compare/v1/widget.pb.ts</code>（上游 36143bb 生成）。</p>
+
+  <pre><code>/* eslint-disable */
+// @ts-nocheck
+/*
+* This file is a generated Typescript file for GRPC Gateway, DO NOT MODIFY
+*/
+
+import * as fm from "../../fetch.pb"
+import * as GoogleProtobufTimestamp from "../../google/protobuf/timestamp.pb"
+
+type Absent&lt;T, K extends keyof T&gt; = { [k in Exclude&lt;keyof T, K&gt;]?: undefined };
+type OneOf&lt;T&gt; =
+  | { [k in keyof T]?: undefined }
+  | (
+    keyof T extends infer K ?
+      (K extends string &amp; keyof T ? { [k in K]: T[K] } &amp; Absent&lt;T, K&gt;
+        : never)
+    : never);
+
+export enum WidgetNestedState {
+  STATE_UNSPECIFIED = "STATE_UNSPECIFIED",
+  STATE_ON = "STATE_ON",
+}
+
+export type WidgetNested = {
+  code?: string
+  state?: WidgetNestedState
+}
+
+type BaseWidget = {
+  id?: string
+  createdAt?: GoogleProtobufTimestamp.Timestamp
+  payload?: Uint8Array
+  labels?: {[key: number]: string}
+  name?: string
+  tags?: string[]
+}
+
+export type Widget = BaseWidget
+  &amp; OneOf&lt;{ simple: string; nested: WidgetNested }&gt;
+
+export class WidgetService {
+  static GetWidget(req: Widget, initReq?: fm.InitReq): Promise&lt;Widget&gt; {
+    return fm.fetchReq&lt;Widget, Widget&gt;(`/v1/widgets/${req["id"]}?${fm.renderURLSearchParams(req, ["id"])}`, {...initReq, method: "GET"})
+  }
+  static CreateWidget(req: Widget, initReq?: fm.InitReq): Promise&lt;Widget&gt; {
+    return fm.fetchReq&lt;Widget, Widget&gt;(`/v1/widgets`, {...initReq, method: "POST", body: JSON.stringify(req, fm.replacer)})
+  }
+  static Ping(req: Widget, initReq?: fm.InitReq): Promise&lt;Widget&gt; {
+    return fm.fetchReq&lt;Widget, Widget&gt;(`/compare.v1.WidgetService/Ping`, {...initReq, method: "POST", body: JSON.stringify(req, fm.replacer)})
+  }
+}</code></pre>
+
+  <p>从这份输出可以直接读出前述所有设计决策：</p>
+  <ul>
+    <li><code>WidgetNestedState</code> / <code>WidgetNested</code> 被抬到顶层；</li>
+    <li><code>Widget</code> = 普通字段的 <code>BaseWidget</code> + oneof 交叉类型；</li>
+    <li><code>createdAt</code> 是 camelCase（<code>json_name</code> 未生效）；</li>
+    <li><code>int64</code> → <code>string</code>，<code>map&lt;int32,string&gt;</code> → <code>{[key: number]: string}</code>，<code>bytes</code> → <code>Uint8Array</code>；</li>
+    <li>GET 自动追加查询串；未注解的 <code>Ping</code> 被赋予默认 POST 路由；</li>
+    <li>文件依赖 <code>fetch.pb.ts</code> 与单独生成的 WKT <code>timestamp.pb.ts</code>。</li>
+  </ul>
+</section>
+
+<!-- ============================================================ -->
+<section id="review">
+  <h2><span class="num">九</span>设计评价</h2>
+  <p class="sub">从架构角度看，它做对了什么、代价是什么。</p>
+
+  <div class="two-col">
+    <div>
+      <h3>优点</h3>
+      <ul>
+        <li><strong>分层清晰</strong>：协议层 / 分析层 / 模型层 / 渲染层各司其职，data 无外部依赖，容易单测。</li>
+        <li><strong>分析一次，服务多处</strong>：Registry 的全局类型索引让跨文件引用、map entry、嵌套类型都能统一处理。</li>
+        <li><strong>模板即规格</strong>：输出形状集中在 577 行模板里，改生成风格不需要改分析逻辑。</li>
+        <li><strong>运行时内聚</strong>：base64、流式 NDJSON、查询串展开等重复逻辑收敛到一份 <code>fetch.pb.ts</code>，生成文件只保留类型与调用。</li>
+        <li><strong>集成测试真实</strong>：Go gateway server + 浏览器 + 生成客户端，覆盖 HTTP 规则、流式、二进制与错误路径，而不是只做字符串快照。</li>
+      </ul>
+    </div>
+    <div>
+      <h3>局限与代价</h3>
+      <ul>
+        <li><strong>模板字符串难维护</strong>：缩进、空格、换行都靠手工控制，条件分支多，模板错误只能在生成后由 tsc 发现。</li>
+        <li><strong>命名不保真</strong>：忽略 <code>json_name</code>；扁平化不做冲突检测；枚举丢弃数值与 alias。</li>
+        <li><strong>import 依赖磁盘布局</strong>：<code>os.Stat</code> + <code>filepath</code> 计算路径，跨平台（反斜杠）、跨根目录都容易出错；<code>ts_package</code> 是补救手段。</li>
+        <li><strong>HTTP 支持面窄</strong>：只支持五种 pattern，忽略 <code>additional_bindings</code>、<code>response_body</code>；无注解方法编造路由。</li>
+        <li><strong>错误模型粗糙</strong>：一切 <code>panic</code>，没有 <code>CodeGeneratorResponse.Error</code>，用户只能看到插件崩溃。</li>
+        <li><strong>生成代码默认关闭检查</strong>：<code>@ts-nocheck</code> 掩盖了类型错误，只有 <code>enable_styling_check</code> 时才暴露。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="note">
+    <strong>对本仓库的意义：</strong>如果目标是“生成的 TS 类型严格、可被 tsc 完整检查”，这套模板式架构的上述代价正是需要重新设计的部分；
+    如果目标是“快速得到可用的 fetch 客户端”，它的分层与运行时仍值得复用。
+  </div>
+</section>
+
+<!-- ============================================================ -->
+<section id="appendix">
+  <h2><span class="num">附</span>核心函数索引</h2>
+  <table>
+    <tr><th style="width:330px">函数 / 方法</th><th style="width:280px">位置</th><th>职责</th></tr>
+    <tr><td><code>main</code> / <code>decodeReq</code> / <code>getParamsMap</code></td><td><code>main.go</code></td><td>协议 I/O、参数解析、日志、panic 错误</td></tr>
+    <tr><td><code>Generate</code> / <code>generateFile</code> / <code>generateFetchModule</code></td><td><code>generator/generator.go</code></td><td>编排、逐文件渲染、运行时输出</td></tr>
+    <tr><td><code>GetTemplate</code> / <code>GetFetchModuleTemplate</code></td><td><code>generator/template.go</code></td><td>构造模板与 FuncMap</td></tr>
+    <tr><td><code>tsType</code> / <code>mapScalaType</code></td><td><code>generator/template.go</code></td><td>类型解析与标量映射</td></tr>
+    <tr><td><code>renderURL</code> / <code>buildInitReq</code> / <code>fieldName</code></td><td><code>generator/template.go</code></td><td>URL、请求体、字段名</td></tr>
+    <tr><td><code>Analyse</code></td><td><code>registry/registry.go</code></td><td>两遍分析入口</td></tr>
+    <tr><td><code>analyseFile</code></td><td><code>registry/file.go</code></td><td>单文件分析编排</td></tr>
+    <tr><td><code>analyseMessage</code> / <code>analyseField</code></td><td><code>registry/message.go</code> / <code>field.go</code></td><td>message 递归、map entry、oneof 分组</td></tr>
+    <tr><td><code>analyseEnumType</code></td><td><code>registry/enum.go</code></td><td>枚举注册与扁平化</td></tr>
+    <tr><td><code>analyseService</code> / <code>getHTTPMethodPath</code> / <code>getHTTPBody</code></td><td><code>registry/service.go</code></td><td>HTTP annotation → 方法元数据</td></tr>
+    <tr><td><code>collectExternalDependenciesFromData</code></td><td><code>registry/registry.go</code></td><td>回填 import 与模块标识</td></tr>
+    <tr><td><code>getSourceFileForImport</code> / <code>findRootAliasForPath</code></td><td><code>registry/registry.go</code></td><td>路径别名与相对路径计算</td></tr>
+    <tr><td><code>GetModuleName</code> / <code>GetTSFileName</code></td><td><code>data/file.go</code></td><td>模块标识与输出文件名</td></tr>
+    <tr><td><code>NeedsFetchModule</code> / <code>HasOneOfFields</code></td><td><code>data/service.go</code> / <code>message.go</code></td><td>运行时与 oneof 辅助类型是否需要的判定</td></tr>
+  </table>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    本文基于 vendored 源码 <code>third_party/protoc-gen-grpc-gateway-ts</code>（上游 <code>36143bb</code>）静态分析写成；
+    行数为该提交下 <code>wc -l</code> 的结果。图 1–3 为内联 SVG，无外部依赖，可离线打开或直接打印。
+  </div>
+</footer>
+
+</body>
+</html>
