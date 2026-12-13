@@ -19,6 +19,11 @@ func (o *Options) TypesFile(protoPath string) string {
 	return FileBase(protoPath) + o.TypesSuffix
 }
 
+// ClientFile returns the generated HTTP client file path for a proto path.
+func (o *Options) ClientFile(protoPath string) string {
+	return FileBase(protoPath) + o.ClientSuffix
+}
+
 // TypesImportPath returns the module specifier and namespace alias used to
 // import the generated types file for targetProto from the file at sourceProto.
 //
@@ -40,7 +45,7 @@ func (o *Options) TypesImportPath(sourceProto, targetProto string) (spec, alias 
 // relativeImport builds a relative module specifier.
 //
 // import_extension exists for NodeNext, where the TypeScript source file
-// `address_type.ts` is imported as `./address_type.js`: the emitted specifier must
+// `address.pb.ts` is imported as `./address.pb.js`: the emitted specifier must
 // name the runtime file, not the source file. So only the `.ts` extension is
 // replaced, never the whole configured suffix: `user.types.ts` with
 // import_extension=.js becomes `user.types.js`, and a naive whole-suffix trim
@@ -91,7 +96,7 @@ func splitDir(dir string) []string {
 // deterministic and never collide between files that share a base name in
 // different directories, because the whole path is folded into one identifier.
 //
-//	user/v1/address.proto (+ _type.ts) -> user_v1_address_type
+//	user/v1/address.proto (+ .pb.ts) -> user_v1_address_pb
 func ImportAlias(protoPath, suffix string) string {
 	name := FileBase(protoPath) + strings.TrimSuffix(suffix, path.Ext(suffix))
 
@@ -113,7 +118,7 @@ func ImportAlias(protoPath, suffix string) string {
 
 // SkipProto reports whether a proto file is deliberately outside the generated
 // set. Buf with include_imports lists google/protobuf and google/api protos in
-// file_to_generate; generating timestamp_type.ts there would be noise, and the
+// file_to_generate; generating timestamp.pb.ts there would be noise, and the
 // types plugin inlines those types anyway.
 func (o *Options) SkipProto(protoPath string) bool {
 	switch {

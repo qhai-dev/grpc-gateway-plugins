@@ -37,23 +37,23 @@ func twoFileRequest(t *testing.T) *pluginpb.CodeGeneratorRequest {
 func TestSamePackageMultipleFiles(t *testing.T) {
 	out := generateFromRequest(t, twoFileRequest(t), "import_extension=.js")
 
-	bType, ok := out["dual/v1/b_type.ts"]
+	bType, ok := out["dual/v1/b.pb.ts"]
 	if !ok {
-		t.Fatalf("missing dual/v1/b_type.ts, got %v", keys(out))
+		t.Fatalf("missing dual/v1/b.pb.ts, got %v", keys(out))
 	}
-	if want := `import type * as dual_v1_a_type from "./a_type.js";`; !strings.Contains(bType, want) {
-		t.Errorf("b_type.ts must import the sibling file of the same package\nwant %q in:\n%s", want, bType)
+	if want := `import type * as dual_v1_a_pb from "./a.pb.js";`; !strings.Contains(bType, want) {
+		t.Errorf("b.pb.ts must import the sibling file of the same package\nwant %q in:\n%s", want, bType)
 	}
-	if strings.Contains(bType, `from "./b_type`) {
-		t.Errorf("b_type.ts must not import itself:\n%s", bType)
+	if strings.Contains(bType, `from "./b.pb`) {
+		t.Errorf("b.pb.ts must not import itself:\n%s", bType)
 	}
-	if !strings.Contains(bType, "a?: dual_v1_a_type.A;") {
+	if !strings.Contains(bType, "a?: dual_v1_a_pb.A;") {
 		t.Errorf("cross-file reference must use the sibling namespace:\n%s", bType)
 	}
 
-	aType := out["dual/v1/a_type.ts"]
+	aType := out["dual/v1/a.pb.ts"]
 	if strings.Contains(aType, "import ") {
-		t.Errorf("a_type.ts references nothing, so it must not import:\n%s", aType)
+		t.Errorf("a.pb.ts references nothing, so it must not import:\n%s", aType)
 	}
 }
 
@@ -63,11 +63,11 @@ func TestSamePackageMultipleFiles(t *testing.T) {
 func TestModuleMapParameterIsHonoured(t *testing.T) {
 	out := generateFromRequest(t, twoFileRequest(t), "import_extension=.js,Mdual/v1/a.proto=@acme/dual")
 
-	bType := out["dual/v1/b_type.ts"]
-	if want := `import type * as dual_v1_a_type from "@acme/dual";`; !strings.Contains(bType, want) {
+	bType := out["dual/v1/b.pb.ts"]
+	if want := `import type * as dual_v1_a_pb from "@acme/dual";`; !strings.Contains(bType, want) {
 		t.Errorf("M mapping must replace the relative import\nwant %q in:\n%s", want, bType)
 	}
-	if strings.Contains(bType, "a_type.js") {
+	if strings.Contains(bType, "a.pb.js") {
 		t.Errorf("a mapped proto must not keep a relative import:\n%s", bType)
 	}
 }
@@ -77,7 +77,7 @@ func TestModuleMapParameterIsHonoured(t *testing.T) {
 func TestModuleMapDropsGoPackageName(t *testing.T) {
 	out := generateFromRequest(t, twoFileRequest(t), "Mdual/v1/a.proto=@acme/dual;dualpkg")
 
-	bType := out["dual/v1/b_type.ts"]
+	bType := out["dual/v1/b.pb.ts"]
 	if want := `from "@acme/dual";`; !strings.Contains(bType, want) {
 		t.Errorf("the Go package-name suffix must be dropped\nwant %q in:\n%s", want, bType)
 	}

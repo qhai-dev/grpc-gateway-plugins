@@ -4,16 +4,33 @@ package ir
 
 import (
 	"fmt"
+	"strings"
 
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/contract"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/httprule"
 )
+
+// BuildOptions tunes IR construction for the client generator.
+type BuildOptions struct {
+	// Services enables service and google.api.http resolution. It is false for
+	// client_style=none, where a types-only run must not fail on an annotation it
+	// never uses.
+	Services bool
+	// AdditionalBindings is "ignore" or "methods".
+	AdditionalBindings string
+	// StrictHTTP errors on methods without a google.api.http rule.
+	StrictHTTP bool
+	// Streaming is "skip" or "error".
+	Streaming string
+}
 
 // Builder resolves protogen descriptors into an IR.
 type Builder struct {
 	contract *contract.Options
+	opts     BuildOptions
 	ir       *IR
 
 	// generated marks the files that will produce output. A name collision only
@@ -27,9 +44,10 @@ type Builder struct {
 }
 
 // NewBuilder starts a builder.
-func NewBuilder(c *contract.Options) *Builder {
+func NewBuilder(c *contract.Options, opts BuildOptions) *Builder {
 	return &Builder{
 		contract:  c,
+		opts:      opts,
 		generated: map[*File]bool{},
 		names:     map[*File]map[string]protoreflect.FullName{},
 		ir: &IR{
@@ -85,6 +103,12 @@ func (b *Builder) Build(gen *protogen.Plugin) (*IR, error) {
 	// Pass 3: fill in fields for generated files only.
 	for _, file := range b.ir.Files {
 		b.resolveFile(file)
+		if !b.opts.Services {
+			continue
+		}
+		if err := b.resolveServices(file); err != nil {
+			return nil, err
+		}
 	}
 
 	return b.ir, nil
@@ -270,4 +294,187 @@ func (b *Builder) resolveSingular(fd protoreflect.FieldDescriptor) *Type {
 	default:
 		return &Type{Kind: KindScalar, Scalar: fd.Kind()}
 	}
+}
+
+// resolveServices builds every service, method and HTTP binding of a generated
+// file.
+func (b *Builder) resolveServices(file *File) error {
+	used := map[string]int{}
+
+	for _, ps := range file.Proto.Services {
+		svc := &Service{
+			Name:        string(ps.Desc.Name()),
+			Comment:     string(ps.Comments.Leading),
+			ClientName:  contract.ClientName(string(ps.Desc.Name())),
+			FactoryName: contract.FactoryName(string(ps.Desc.Name())),
+			Proto:       ps,
+		}
+		for _, pm := range ps.Methods {
+			m, err := b.buildMethod(pm, used)
+			if err != nil {
+				return fmt.Errorf("%s: %w", pm.Desc.FullName(), err)
+			}
+			svc.Methods = append(svc.Methods, m)
+		}
+		file.Services = append(file.Services, svc)
+	}
+	return nil
+}
+
+func (b *Builder) buildMethod(pm *protogen.Method, used map[string]int) (*Method, error) {
+	m := &Method{
+		Name:      string(pm.Desc.Name()),
+		Comment:   string(pm.Comments.Leading),
+		Input:     b.ir.LookupMessage(pm.Input.Desc.FullName()),
+		Output:    b.ir.LookupMessage(pm.Output.Desc.FullName()),
+		Streaming: pm.Desc.IsStreamingClient() || pm.Desc.IsStreamingServer(),
+		Proto:     pm,
+	}
+
+	base := contract.LowerCamel(string(pm.Desc.Name()))
+
+	if m.Streaming {
+		if b.opts.Streaming == "error" {
+			return nil, fmt.Errorf("streaming RPCs are not supported in v1 (streaming=error)")
+		}
+		m.SkipReason = "streaming RPC: not supported in v1"
+		m.ClientName = uniqueName(base, used)
+		return m, nil
+	}
+
+	rules, err := httprule.Rules(pm.Desc)
+	if err != nil {
+		return nil, err
+	}
+	if len(rules) == 0 {
+		if b.opts.StrictHTTP {
+			return nil, fmt.Errorf("missing google.api.http annotation (strict_http=true)")
+		}
+		m.SkipReason = "no google.api.http annotation"
+		m.ClientName = uniqueName(base, used)
+		return m, nil
+	}
+
+	limit := len(rules)
+	if b.opts.AdditionalBindings != "methods" {
+		limit = 1
+	}
+
+	for i := 0; i < limit; i++ {
+		rule := rules[i]
+		name := base
+		if i > 0 {
+			name = fmt.Sprintf("%sBinding%d", base, i+1)
+		}
+		name = uniqueName(name, used)
+
+		binding := &Binding{
+			HTTPMethod:   rule.Method,
+			Template:     rule.Template,
+			ResponseBody: rule.ResponseBody,
+			IsPrimary:    i == 0,
+			ClientName:   name,
+			BodyAll:      rule.Body.IsRoot(),
+		}
+		if !binding.BodyAll {
+			binding.Body = rule.Body
+		}
+
+		// Resolve every access chain up front so templates only render strings.
+		for _, v := range rule.Template.Variables() {
+			acc, err := b.ResolveAccess(pm.Desc.Input(), v.FieldPath)
+			if err != nil {
+				return nil, err
+			}
+			binding.PathVariables = append(binding.PathVariables, &PathVariable{
+				FieldPath: v.FieldPath,
+				Access:    acc,
+				MultiSeg:  v.MultiSeg,
+				Literal:   fixedSubTemplate(v.SubSegments),
+			})
+		}
+		if !binding.BodyAll && !binding.Body.Empty() {
+			acc, err := b.ResolveAccess(pm.Desc.Input(), binding.Body)
+			if err != nil {
+				return nil, err
+			}
+			binding.BodyAccess = acc
+		}
+		if !binding.ResponseBody.Empty() {
+			acc, err := b.ResolveAccess(pm.Desc.Output(), binding.ResponseBody)
+			if err != nil {
+				return nil, err
+			}
+			binding.ResponseBodyAccess = acc
+		}
+
+		leaves, err := httprule.QueryLeaves(
+			pm.Desc.Input(), rule.Template.BoundPaths(), rule.Body, binding.BodyAll,
+		)
+		if err != nil {
+			return nil, err
+		}
+		for _, leaf := range leaves {
+			if leaf.SkipReason != "" {
+				// The gateway cannot parse this leaf from a query parameter, so
+				// emitting it would produce a runtime 400 on every call.
+				continue
+			}
+			qf, err := b.buildQueryField(pm.Desc.Input(), leaf)
+			if err != nil {
+				return nil, err
+			}
+			binding.QueryFields = append(binding.QueryFields, qf)
+		}
+
+		m.Bindings = append(m.Bindings, binding)
+	}
+
+	m.ClientName = m.Bindings[0].ClientName
+	return m, nil
+}
+
+func (b *Builder) buildQueryField(root protoreflect.MessageDescriptor, leaf httprule.Leaf) (*QueryField, error) {
+	acc, err := b.ResolveAccess(root, leaf.Path)
+	if err != nil {
+		return nil, err
+	}
+	// The query key uses the emitted field names joined with dots, so it matches
+	// the property names in the generated request type. The gateway resolves both
+	// proto and JSON spellings, so either is safe; consistency with the types file
+	// is what makes the generated code readable.
+	key := strings.Join(acc.Hops, ".")
+	return &QueryField{
+		Path:       leaf.Path,
+		Access:     acc,
+		Key:        key,
+		Leaf:       acc.Type,
+		IsRepeated: leaf.Field.IsList(),
+		IsMap:      leaf.Field.IsMap(),
+	}, nil
+}
+
+// fixedSubTemplate returns the literal text of a sub-template with no wildcard,
+// e.g. {name=shippers} -> "shippers". It returns "" when the value comes from the
+// request, which is every template with "*" or "**".
+func fixedSubTemplate(subs []string) string {
+	if len(subs) == 0 {
+		return ""
+	}
+	for _, s := range subs {
+		if s == "*" || s == "**" {
+			return ""
+		}
+	}
+	return strings.Join(subs, "/")
+}
+
+// uniqueName keeps exported names unique inside one generated module, because
+// every service of a file lands in the same file.
+func uniqueName(name string, used map[string]int) string {
+	used[name]++
+	if used[name] == 1 {
+		return name
+	}
+	return fmt.Sprintf("%s%d", name, used[name])
 }

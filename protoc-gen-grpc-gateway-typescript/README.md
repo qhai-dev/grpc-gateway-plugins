@@ -1,9 +1,21 @@
 # protoc-gen-grpc-gateway-typescript
 
-Generates TypeScript types from protobuf messages and enums.
+Generates TypeScript types **and** HTTP client functions from protobuf, using
+`google.api.http` annotations directly. No OpenAPI document sits in between: the
+proto is the contract, and the generated code is a thin, typed wrapper around
+whatever transport the application injects.
 
-Emits `<base>_type.ts` for each proto in `file_to_generate`, where `<base>` is the
-proto path without `.proto`: `user/v1/user.proto` → `user/v1/user_type.ts`.
+The output naming follows the Go toolchain, so a proto path maps to the same
+pair of files on both sides:
+
+| Proto | Generated |
+| --- | --- |
+| `user/v1/user.proto` | `user/v1/user.pb.ts` (messages and enums, like `user.pb.go`) |
+| | `user/v1/user.pb.gw.ts` (HTTP client, like `user.pb.gw.go`) |
+
+Each client file is self-contained: it declares the fixed transport contract
+(`Request`, `RequestOptions`, `CallOptions`) itself, so there is no shared
+runtime module to generate or import.
 
 Well-known types are inlined as TypeScript primitives, and `google/protobuf/*`
 is never generated, even when Buf runs with `include_imports`.
@@ -27,7 +39,119 @@ protoc \
 Protos do not need `option go_package`; the plugin synthesizes an internal
 mapping, so it works in projects that have no Go code.
 
-## Example
+## Generated client
+
+For this service:
+
+```proto
+service UserService {
+  rpc GetUser(GetUserRequest) returns (GetUserResponse) {
+    option (google.api.http) = {
+      get: "/v1/users/{id}"
+      response_body: "user"
+    };
+  }
+
+  rpc UpdateUser(UpdateUserRequest) returns (UpdateUserResponse) {
+    option (google.api.http) = {
+      patch: "/v1/users/{user.id}"
+      body: "user"
+    };
+  }
+}
+```
+
+the plugin emits a self-contained client file. The fixed transport contract is
+declared at the top, so the file imports nothing but its types:
+
+```ts
+export interface RequestOptions {
+  url: string;
+  method: string;
+  body?: unknown;
+  headers?: HeadersInit;
+  signal?: AbortSignal;
+}
+
+export type CallOptions = Omit<RequestOptions, "url" | "method" | "body">;
+
+export type Request = <T>(options: RequestOptions) => Promise<T>;
+
+export interface UserServiceClient {
+  getUser(request: user_v1_user_pb.GetUserRequest, options?: CallOptions): Promise<user_v1_user_pb.User>;
+  updateUser(request: user_v1_user_pb.UpdateUserRequest, options?: CallOptions): Promise<user_v1_user_pb.UpdateUserResponse>;
+}
+
+export function createUserServiceClient(send: Request): UserServiceClient {
+  return {
+    async getUser(request, options) {
+      if (request.id == null) {
+        throw new Error("missing required path parameter: id");
+      }
+      return send<user_v1_user_pb.User>({
+        ...options,
+        url: `/v1/users/${encodeURIComponent(String(request.id))}`,
+        method: "GET",
+      });
+    },
+    // ...
+  };
+}
+```
+
+Call sites stay plain TypeScript. Implement `Request` once, anywhere in the
+application:
+
+```ts
+const send: Request = async <T>(options: RequestOptions): Promise<T> => {
+  const response = await fetch(options.url, {
+    method: options.method,
+    headers: options.headers,
+    signal: options.signal,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return (await response.json()) as T;
+};
+
+const users = createUserServiceClient(send);
+const user = await users.getUser({ id: "42" });
+```
+
+The transport is a plain function type, so auth, retries, logging, a different
+HTTP library or a test double are just another implementation. No shared runtime
+module is generated or imported; the identical type declarations in each client
+file are structural and interchangeable. If application code wants to name them,
+it can import `Request`/`RequestOptions` from any generated client file or
+declare the same shape locally.
+
+### HTTP rule semantics
+
+- **Path variables** are interpolated with `encodeURIComponent`. A multi-segment
+  variable (`{name=shippers/*}`) is encoded segment by segment so its slashes
+  stay literal.
+- **Query parameters** are appended explicitly to a `URLSearchParams`. Nested
+  fields use dotted names (`filter.status`), repeated fields repeat the key
+  (`ids=1&ids=2`), and maps use the bracket form the gateway parses
+  (`labels[key]=value`). Only `null`/`undefined` are omitted, so `0`, `false`
+  and `""` still reach the server.
+- **`body: "*"`** sends the whole request; **`body: "field"`** sends that field.
+  A field bound to the path or the body is not also emitted as a query
+  parameter.
+- **`response_body`** changes the resolved type: the HTTP body is the field, not
+  the wrapper message.
+- **`additional_bindings`** become extra methods named `<method>Binding2`,
+  `<method>Binding3`, and so on.
+
+Every method carries its proto leading comment as JSDoc.
+
+### Streaming
+
+Streaming RPCs are not generated in v1. Server-streaming, client-streaming and
+bidirectional methods are skipped and leave a comment in the client file.
+`streaming=error` turns the skip into a generation error instead.
+
+## Types
 
 ```proto
 message GetUserRequest {
@@ -50,7 +174,12 @@ set".
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `types_suffix` | `_type.ts` | output suffix |
+| `types_suffix` | `.pb.ts` | types output suffix |
+| `client_suffix` | `.pb.gw.ts` | client output suffix |
+| `client_style` | `factory` | `factory`, `functions` or `none` |
+| `additional_bindings` | `methods` | `methods` emits one method per binding; `ignore` keeps only the primary |
+| `strict_http` | `false` | error on an RPC without a `google.api.http` rule |
+| `streaming` | `skip` | `skip` leaves a comment; `error` fails generation |
 | `import_extension` | (empty) | extension appended to relative imports |
 | `use_proto_names` | `false` | emit proto field names instead of `json_name` |
 | `long_type` | `string` | `string` or `number` for 64-bit integers |
@@ -60,8 +189,23 @@ set".
 | `emit_comments` | `true` | render proto leading comments as JSDoc |
 | `M<proto>=<module>` | none | map an external proto to a module specifier |
 
-`empty_files=skip` omits protos that declare no messages or enums; the default
-`emit` keeps a header-only file so Bazel can declare outputs ahead of time.
+`client_style=functions` emits standalone functions whose first parameter is the
+transport:
+
+```ts
+export async function getUser(
+  send: Request,
+  request: user_v1_user_pb.GetUserRequest,
+  options?: CallOptions,
+): Promise<user_v1_user_pb.User>;
+```
+
+`client_style=none` emits types only and does not parse HTTP rules at all, so a
+types-only run cannot fail on an annotation it never uses.
+
+`empty_files=skip` omits protos that declare no messages, enums or services; the
+default `emit` keeps a header-only file so Bazel can declare outputs ahead of
+time.
 
 For `M<proto>=<module>`, the external module must export each mapped type under
 the same TypeScript name this plugin would give it (`Outer_Inner` for nested
@@ -116,8 +260,9 @@ process exits 0, which is the protocol Buf and protoc expect for input errors.
 Only request/response plumbing failures (stdin unreadable, response
 unwritable) exit non-zero.
 
-The plugin resolves types only; it never parses `google.api.http` rules, so a
-malformed annotation on an RPC cannot fail a types-only run.
+With a client enabled, `google.api.http` rules are parsed and validated: an
+invalid path template, an unknown body field or an unresolvable path variable is
+a generation error, not a broken URL at runtime.
 
 ## Tests
 
@@ -133,3 +278,7 @@ go test ./internal/gen -update
 
 `testdata/fixture.pb` is a checked-in descriptor set, so the tests do not need
 `protoc` installed and cannot drift from what protoc actually sends.
+
+`make typecheck` (from the repository root) builds the plugin, runs it over the
+fixture protos and compiles the result with a strict `tsc`, including
+`exactOptionalPropertyTypes` and `verbatimModuleSyntax`.
