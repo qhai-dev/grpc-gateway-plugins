@@ -1,5 +1,5 @@
 // Package ir defines the intermediate representation consumed by the TypeScript
-// type renderer.
+// type and client renderers.
 package ir
 
 import (
@@ -26,15 +26,16 @@ type File struct {
 
 	Messages []*Message
 	Enums    []*Enum
+	Services []*Service
 
 	ir *IR
 }
 
-// IsEmpty reports whether the file declares no messages or enums. Nested
-// declarations cannot exist without a top-level message or enum, so checking the
-// top level is enough.
+// IsEmpty reports whether the file declares no messages, enums or services.
+// Nested declarations cannot exist without a top-level message or enum, so
+// checking the top level is enough.
 func (f *File) IsEmpty() bool {
-	return len(f.Messages) == 0 && len(f.Enums) == 0
+	return len(f.Messages) == 0 && len(f.Enums) == 0 && len(f.Services) == 0
 }
 
 // Message is a proto message with its TypeScript name resolved.

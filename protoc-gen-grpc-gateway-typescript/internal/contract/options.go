@@ -19,6 +19,7 @@ var ErrUnknownParam = errors.New("unknown parameter")
 // specifiers of the generated types file.
 type Options struct {
 	TypesSuffix         string
+	ClientSuffix        string
 	ImportExtension     string
 	UseProtoNames       bool
 	EmptyFiles          string
@@ -28,9 +29,15 @@ type Options struct {
 }
 
 // DefaultOptions returns the documented defaults.
+//
+// The suffixes follow the Go toolchain's naming so a proto path maps to the same
+// pair of files on both sides: user/v1/user.proto becomes user/v1/user.pb.ts
+// (messages, like user.pb.go) and user/v1/user.pb.gw.ts (HTTP client, like
+// user.pb.gw.go).
 func DefaultOptions() *Options {
 	return &Options{
-		TypesSuffix:         "_type.ts",
+		TypesSuffix:         ".pb.ts",
+		ClientSuffix:        ".pb.gw.ts",
 		EmptyFiles:          "emit",
 		LongType:            "string",
 		NestedNameSeparator: "_",
@@ -44,6 +51,8 @@ func (o *Options) Set(name, value string) (bool, error) {
 	switch name {
 	case "types_suffix":
 		o.TypesSuffix = value
+	case "client_suffix":
+		o.ClientSuffix = value
 	case "import_extension":
 		o.ImportExtension = value
 	case "use_proto_names":
@@ -80,6 +89,7 @@ func (o *Options) Set(name, value string) (bool, error) {
 func (o *Options) Validate() error {
 	for _, s := range []struct{ name, value string }{
 		{"types_suffix", o.TypesSuffix},
+		{"client_suffix", o.ClientSuffix},
 	} {
 		if s.value == "" {
 			return fmt.Errorf("%s must not be empty", s.name)

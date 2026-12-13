@@ -20,6 +20,23 @@ func TestAddNamespaceImportCollapsesRepeatedModule(t *testing.T) {
 	}
 }
 
+// TestBodyAndImports exposes the scratch-file accessors used to assemble the
+// client file from a body rendered before its imports are known.
+func TestBodyAndImports(t *testing.T) {
+	f := NewFile("// header\n")
+	f.AddNamespaceImport("./z", "z_ns")
+	f.AddNamespaceImport("./a", "a_ns")
+	f.P("export const x = 1;")
+
+	if got := f.Body(); got != "export const x = 1;\n" {
+		t.Errorf("Body() = %q", got)
+	}
+	imports := f.Imports()
+	if len(imports) != 2 || imports[0].Module != "./a" || imports[1].Module != "./z" {
+		t.Errorf("Imports() is not sorted: %+v", imports)
+	}
+}
+
 // TestAddNamespaceImportResolvesAliasCollisions covers the folding hazard: a.b/c.proto and a/b.c.proto both
 // fold to a_b_c_type, and duplicate bindings would not compile.
 func TestAddNamespaceImportResolvesAliasCollisions(t *testing.T) {

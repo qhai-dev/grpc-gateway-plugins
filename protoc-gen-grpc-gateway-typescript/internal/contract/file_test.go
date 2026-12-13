@@ -17,8 +17,11 @@ func TestFileBase(t *testing.T) {
 
 func TestOutputFiles(t *testing.T) {
 	o := DefaultOptions()
-	if got := o.TypesFile("user/v1/user.proto"); got != "user/v1/user_type.ts" {
+	if got := o.TypesFile("user/v1/user.proto"); got != "user/v1/user.pb.ts" {
 		t.Errorf("TypesFile = %q", got)
+	}
+	if got := o.ClientFile("user/v1/user.proto"); got != "user/v1/user.pb.gw.ts" {
+		t.Errorf("ClientFile = %q", got)
 	}
 }
 
@@ -48,7 +51,7 @@ func TestCustomSuffixes(t *testing.T) {
 
 func TestImportExtensionReplacesSourceExtension(t *testing.T) {
 	// NodeNext resolves the emitted specifier against the runtime file, so
-	// `_type.ts` must become `_type.js`, not `_type.ts.js`.
+	// `address.pb.ts` must become `address.pb.js`, not `address.pb.ts.js`.
 	o := DefaultOptions()
 	o.ImportExtension = ".js"
 
@@ -56,7 +59,7 @@ func TestImportExtensionReplacesSourceExtension(t *testing.T) {
 	if !ok {
 		t.Fatal("expected an import path")
 	}
-	if spec != "../../common/v1/address_type.js" {
+	if spec != "../../common/v1/address.pb.js" {
 		t.Errorf("spec = %q", spec)
 	}
 }
@@ -64,7 +67,7 @@ func TestImportExtensionReplacesSourceExtension(t *testing.T) {
 func TestImportWithoutExtension(t *testing.T) {
 	o := DefaultOptions()
 	spec, _, _ := o.TypesImportPath("user/v1/user.proto", "common/v1/address.proto")
-	if spec != "../../common/v1/address_type" {
+	if spec != "../../common/v1/address.pb" {
 		t.Errorf("spec = %q", spec)
 	}
 }
@@ -73,7 +76,7 @@ func TestImportSameDirectory(t *testing.T) {
 	o := DefaultOptions()
 	o.ImportExtension = ".js"
 	spec, _, _ := o.TypesImportPath("user/v1/user.proto", "user/v1/order.proto")
-	if spec != "./order_type.js" {
+	if spec != "./order.pb.js" {
 		t.Errorf("spec = %q", spec)
 	}
 }
@@ -110,16 +113,16 @@ func TestSkipProto(t *testing.T) {
 func TestImportAliasIsStableAndUnique(t *testing.T) {
 	// Two files with the same base name in different directories must not
 	// collide: namespace imports would otherwise be ambiguous.
-	a := ImportAlias("user/v1/user.proto", "_type.ts")
-	b := ImportAlias("admin/v1/user.proto", "_type.ts")
+	a := ImportAlias("user/v1/user.proto", ".pb.ts")
+	b := ImportAlias("admin/v1/user.proto", ".pb.ts")
 	if a == b {
 		t.Errorf("aliases collide: %q", a)
 	}
-	if a != "user_v1_user_type" {
+	if a != "user_v1_user_pb" {
 		t.Errorf("alias = %q", a)
 	}
 	// Deterministic across calls.
-	if ImportAlias("user/v1/user.proto", "_type.ts") != a {
+	if ImportAlias("user/v1/user.proto", ".pb.ts") != a {
 		t.Error("alias is not deterministic")
 	}
 }
@@ -138,6 +141,19 @@ func TestOptionsRejectBigint(t *testing.T) {
 	o.LongType = "bigint"
 	if err := o.Validate(); err == nil {
 		t.Error("expected an error for long_type=bigint")
+	}
+}
+
+func TestClientAndFactoryNames(t *testing.T) {
+	if got := ClientName("UserService"); got != "UserServiceClient" {
+		t.Errorf("ClientName = %q", got)
+	}
+	if got := FactoryName("UserService"); got != "createUserServiceClient" {
+		t.Errorf("FactoryName = %q", got)
+	}
+	// An unconventional lowercase service name still yields exported identifiers.
+	if got := ClientName("userService"); got != "UserServiceClient" {
+		t.Errorf("ClientName = %q", got)
 	}
 }
 

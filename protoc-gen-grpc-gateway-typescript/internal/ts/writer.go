@@ -60,6 +60,26 @@ func (f *File) AddNamespaceImport(module, alias string) string {
 	return unique
 }
 
+// Imports returns the namespace imports in module order, so a caller can copy
+// them into a second file without losing the aliases already assigned.
+func (f *File) Imports() []Import {
+	modules := make([]string, 0, len(f.imports))
+	for m := range f.imports {
+		modules = append(modules, m)
+	}
+	sort.Strings(modules)
+	out := make([]Import, 0, len(modules))
+	for _, m := range modules {
+		out = append(out, *f.imports[m])
+	}
+	return out
+}
+
+// Body returns the accumulated body without the header or imports.
+func (f *File) Body() string {
+	return f.body.String()
+}
+
 // P writes one line at the current indent level. With no args the format string
 // is used verbatim; an empty line becomes a newline.
 func (f *File) P(format string, args ...any) {
@@ -114,12 +134,12 @@ func (f *File) WriteString() string {
 	b.WriteString(f.header)
 
 	if len(f.imports) > 0 {
+		b.WriteString("\n")
 		modules := make([]string, 0, len(f.imports))
 		for m := range f.imports {
 			modules = append(modules, m)
 		}
 		sort.Strings(modules)
-		b.WriteString("\n")
 		for _, m := range modules {
 			fmt.Fprintf(&b, "import type * as %s from %q;\n", f.imports[m].Alias, m)
 		}

@@ -33,7 +33,7 @@ func emptyAndFullRequest(t *testing.T) *pluginpb.CodeGeneratorRequest {
 func TestEmptyFilesEmitByDefault(t *testing.T) {
 	out := generateFromRequest(t, emptyAndFullRequest(t), "")
 
-	empty, ok := out["empty/v1/empty_type.ts"]
+	empty, ok := out["empty/v1/empty.pb.ts"]
 	if !ok {
 		t.Fatalf("empty proto must be emitted by default, got %v", keys(out))
 	}
@@ -43,7 +43,7 @@ func TestEmptyFilesEmitByDefault(t *testing.T) {
 	if strings.Contains(empty, "export ") {
 		t.Errorf("empty file must not declare types:\n%s", empty)
 	}
-	if _, ok := out["full/v1/full_type.ts"]; !ok {
+	if _, ok := out["full/v1/full.pb.ts"]; !ok {
 		t.Errorf("non-empty file is missing, got %v", keys(out))
 	}
 }
@@ -53,10 +53,10 @@ func TestEmptyFilesEmitByDefault(t *testing.T) {
 func TestEmptyFilesSkip(t *testing.T) {
 	out := generateFromRequest(t, emptyAndFullRequest(t), "empty_files=skip")
 
-	if _, ok := out["empty/v1/empty_type.ts"]; ok {
+	if _, ok := out["empty/v1/empty.pb.ts"]; ok {
 		t.Errorf("empty_files=skip must not emit a file for an empty proto, got %v", keys(out))
 	}
-	if _, ok := out["full/v1/full_type.ts"]; !ok {
+	if _, ok := out["full/v1/full.pb.ts"]; !ok {
 		t.Errorf("empty_files=skip must keep non-empty files, got %v", keys(out))
 	}
 }
@@ -104,7 +104,7 @@ func TestEditionsAreSupported(t *testing.T) {
 
 	var thing string
 	for _, f := range resp.GetFile() {
-		if f.GetName() == "edition/v1/thing_type.ts" {
+		if f.GetName() == "edition/v1/thing.pb.ts" {
 			thing = f.GetContent()
 		}
 	}
@@ -137,7 +137,7 @@ func TestNullValueRendersAsNull(t *testing.T) {
 		t.Fatal("User message not found in fixture")
 	}
 
-	userTS := generateFromRequest(t, req, "")["user/v1/user_type.ts"]
+	userTS := generateFromRequest(t, req, "")["user/v1/user.pb.ts"]
 	if !strings.Contains(userTS, "explicitNull?: null;") {
 		t.Errorf("NullValue must map to null:\n%s", userTS)
 	}

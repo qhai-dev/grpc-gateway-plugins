@@ -1,9 +1,9 @@
-# Build and check the types generator.
+# Build and check the types + HTTP client generator.
 #
 # The module has its own unit tests (`make test`); what the unit tests do not
 # cover is whether the emitted TypeScript actually compiles under a strict
 # compiler, which is what `make typecheck` adds: build the plugin, run it over
-# the fixture protos with protoc, and compile the result with tsc.
+# the fixture protos with protoc, and compile the types and clients with tsc.
 
 GO ?= go
 PROTOC ?= protoc
