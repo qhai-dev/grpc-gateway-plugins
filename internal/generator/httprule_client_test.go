@@ -1,0 +1,264 @@
+package generator_test
+
+import (
+	"strings"
+	"testing"
+
+	"google.golang.org/genproto/googleapis/api/annotations"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/types/descriptorpb"
+	"google.golang.org/protobuf/types/pluginpb"
+)
+
+// methodWithRule builds one RPC with a google.api.http rule.
+func methodWithRule(name, in, out string, rule *annotations.HttpRule) *descriptorpb.MethodDescriptorProto {
+	m := &descriptorpb.MethodDescriptorProto{
+		Name:       proto.String(name),
+		InputType:  proto.String("." + in),
+		OutputType: proto.String("." + out),
+		Options:    &descriptorpb.MethodOptions{},
+	}
+	proto.SetExtension(m.Options, annotations.E_Http, rule)
+	return m
+}
+
+// serviceRequest builds a one-service proto. The messages are named Req and Res
+// so every test can focus on the service.
+func serviceRequest(methods ...*descriptorpb.MethodDescriptorProto) *pluginpb.CodeGeneratorRequest {
+	file := proto3File("api/v1/thing.proto", "api.v1")
+	file.MessageType = []*descriptorpb.DescriptorProto{
+		message("Req", scalarField("id", 1, descriptorpb.FieldDescriptorProto_TYPE_STRING)),
+		message("Res", scalarField("id", 1, descriptorpb.FieldDescriptorProto_TYPE_STRING)),
+	}
+	file.Service = []*descriptorpb.ServiceDescriptorProto{{
+		Name:   proto.String("ThingService"),
+		Method: methods,
+	}}
+	return &pluginpb.CodeGeneratorRequest{
+		FileToGenerate: []string{"api/v1/thing.proto"},
+		ProtoFile:      []*descriptorpb.FileDescriptorProto{file},
+	}
+}
+
+func getRule(path string) *annotations.HttpRule {
+	return &annotations.HttpRule{Pattern: &annotations.HttpRule_Get{Get: path}}
+}
+
+// TestAdditionalBindingsBecomeMethods checks that every binding gets a distinct
+// method, so a route that exists on the server is reachable from the client.
+func TestAdditionalBindingsBecomeMethods(t *testing.T) {
+	rule := getRule("/v1/things/{id}")
+	rule.AdditionalBindings = []*annotations.HttpRule{getRule("/v1/things/by-name/{id}")}
+
+	out := generateFromRequest(t, serviceRequest(methodWithRule("GetThing", "api.v1.Req", "api.v1.Res", rule)), "")
+	client := out["api/v1/thing.pb.gw.ts"]
+
+	for _, want := range []string{
+		"getThing(request: Req, options?: HttpCallOptions)",
+		"getThingBinding2(request: Req, options?: HttpCallOptions)",
+		"url: `/v1/things/by-name/${encodeURIComponent(String(request.id))}`",
+	} {
+		if !strings.Contains(client, want) {
+			t.Errorf("client is missing %q\n%s", want, client)
+		}
+	}
+}
+
+// TestAdditionalBindingsCanBeIgnored covers the opt-out.
+func TestAdditionalBindingsCanBeIgnored(t *testing.T) {
+	rule := getRule("/v1/things/{id}")
+	rule.AdditionalBindings = []*annotations.HttpRule{getRule("/v1/things/by-name/{id}")}
+
+	out := generateFromRequest(t, serviceRequest(methodWithRule("GetThing", "api.v1.Req", "api.v1.Res", rule)), "additional_bindings=ignore")
+	client := out["api/v1/thing.pb.gw.ts"]
+
+	if strings.Contains(client, "getThingBinding2") {
+		t.Errorf("additional_bindings=ignore must keep only the primary binding\n%s", client)
+	}
+}
+
+// TestStrictHTTPFailsOnMissingRule covers the opt-in that turns a silently
+// missing client method into a build error.
+func TestStrictHTTPFailsOnMissingRule(t *testing.T) {
+	req := serviceRequest(&descriptorpb.MethodDescriptorProto{
+		Name:       proto.String("Ping"),
+		InputType:  proto.String(".api.v1.Req"),
+		OutputType: proto.String(".api.v1.Res"),
+	})
+	resp := runRequest(t, req, "strict_http=true", nil)
+	if got := resp.GetError(); !strings.Contains(got, "strict_http") {
+		t.Fatalf("expected a strict_http error, got %q", got)
+	}
+}
+
+// TestStreamingErrorFails covers streaming=error. v1 skips streaming by default,
+// but a project that wants to notice the omission can make it fatal.
+func TestStreamingErrorFails(t *testing.T) {
+	method := methodWithRule("WatchThings", "api.v1.Req", "api.v1.Res", getRule("/v1/things"))
+	method.ServerStreaming = proto.Bool(true)
+
+	resp := runRequest(t, serviceRequest(method), "streaming=error", nil)
+	if got := resp.GetError(); !strings.Contains(got, "streaming") {
+		t.Fatalf("expected a streaming error, got %q", got)
+	}
+}
+
+// TestCustomOutputSuffix checks that the single output file follows
+// output_suffix and still carries the client.
+func TestCustomOutputSuffix(t *testing.T) {
+	out := generateFromRequest(t,
+		serviceRequest(methodWithRule("GetThing", "api.v1.Req", "api.v1.Res", getRule("/v1/things/{id}"))),
+		"output_suffix=.client.ts,import_extension=.js",
+	)
+
+	client, ok := out["api/v1/thing.client.ts"]
+	if !ok {
+		t.Fatalf("output_suffix was not honoured, got %v", keys(out))
+	}
+	if !strings.Contains(client, "export function createThingServiceClient(send: HttpRequest)") {
+		t.Errorf("the renamed file must still carry the client\n%s", client)
+	}
+}
+
+// TestRootTemplate covers "/": it has no segments and must not render as an
+// empty URL.
+func TestRootTemplate(t *testing.T) {
+	out := generateFromRequest(t, serviceRequest(methodWithRule("GetThing", "api.v1.Req", "api.v1.Res", getRule("/"))), "")
+	client := out["api/v1/thing.pb.gw.ts"]
+	if !strings.Contains(client, "url: `/`.concat(") {
+		t.Errorf("the root template must render as \"/\"\n%s", client)
+	}
+}
+
+// TestMultiSegmentPathVariable checks the segment-by-segment encoder and the
+// helper it requires.
+func TestMultiSegmentPathVariable(t *testing.T) {
+	out := generateFromRequest(t, serviceRequest(methodWithRule("GetThing", "api.v1.Req", "api.v1.Res", getRule("/v1/{id=shippers/*}"))), "")
+	client := out["api/v1/thing.pb.gw.ts"]
+
+	for _, want := range []string{
+		"${encodePathSegments(request.id)}",
+		"const encodePathSegments = (value: unknown): string =>",
+	} {
+		if !strings.Contains(client, want) {
+			t.Errorf("client is missing %q\n%s", want, client)
+		}
+	}
+	if strings.Contains(client, "encodeURIComponent(String(request.id))") {
+		t.Error("a multi-segment variable must not be encoded as one token")
+	}
+}
+
+// TestFixedSubTemplate checks {id=shippers}: the URL segment is fixed, so the
+// request value is not sent and not required.
+func TestFixedSubTemplate(t *testing.T) {
+	out := generateFromRequest(t, serviceRequest(methodWithRule("GetThing", "api.v1.Req", "api.v1.Res", getRule("/v1/{id=shippers}/things"))), "")
+	client := out["api/v1/thing.pb.gw.ts"]
+
+	if !strings.Contains(client, "url: `/v1/shippers/things`,") {
+		t.Errorf("a fixed sub-template must be emitted literally\n%s", client)
+	}
+	if strings.Contains(client, "request.id") {
+		t.Errorf("a fixed sub-template must not use the request value\n%s", client)
+	}
+}
+
+// TestVerbSuffix checks that ":activate" stays outside the variable and is not
+// URL-encoded.
+func TestVerbSuffix(t *testing.T) {
+	out := generateFromRequest(t, serviceRequest(methodWithRule("ActivateThing", "api.v1.Req", "api.v1.Res", getRule("/v1/things/{id}:activate"))), "")
+	client := out["api/v1/thing.pb.gw.ts"]
+	if !strings.Contains(client, ":activate`") {
+		t.Errorf("the verb must be appended to the path\n%s", client)
+	}
+}
+
+// TestClientHonoursEmitComments checks that emit_comments=false also silences
+// proto comments in the client. The fixed transport docs are not proto comments
+// and stay in place.
+func TestClientHonoursEmitComments(t *testing.T) {
+	out := generate(t, "emit_comments=false", nil)
+	client := out["user/v1/user.pb.gw.ts"]
+	if strings.Contains(client, "GetUser returns a single user.") {
+		t.Errorf("emit_comments=false must not emit proto comments in the client\n%s", client)
+	}
+}
+
+// TestNoGeneratedMethodsEmitsNoTransportTypes keeps a comment-only client from
+// declaring a transport it never uses.
+func TestNoGeneratedMethodsEmitsNoTransportTypes(t *testing.T) {
+	out := generateFromRequest(t, serviceRequest(&descriptorpb.MethodDescriptorProto{
+		Name:       proto.String("Ping"),
+		InputType:  proto.String(".api.v1.Req"),
+		OutputType: proto.String(".api.v1.Res"),
+	}), "")
+
+	client := out["api/v1/thing.pb.gw.ts"]
+	if !strings.Contains(client, "// Ping not generated: no google.api.http annotation") {
+		t.Errorf("the skip reason must stay visible\n%s", client)
+	}
+	if strings.Contains(client, "export type HttpRequest") {
+		t.Errorf("a client with no methods must not declare the transport\n%s", client)
+	}
+}
+
+// TestUnusedRequestIsReferenced keeps a request-less route compiling under
+// noUnusedParameters without renaming the public parameter.
+func TestUnusedRequestIsReferenced(t *testing.T) {
+	file := proto3File("api/v1/health.proto", "api.v1")
+	file.MessageType = []*descriptorpb.DescriptorProto{message("Empty"), message("Res")}
+	file.Service = []*descriptorpb.ServiceDescriptorProto{{
+		Name: proto.String("HealthService"),
+		Method: []*descriptorpb.MethodDescriptorProto{
+			methodWithRule("GetHealth", "api.v1.Empty", "api.v1.Res", getRule("/health")),
+		},
+	}}
+	req := &pluginpb.CodeGeneratorRequest{
+		FileToGenerate: []string{"api/v1/health.proto"},
+		ProtoFile:      []*descriptorpb.FileDescriptorProto{file},
+	}
+
+	out := generateFromRequest(t, req, "")
+	client := out["api/v1/health.pb.gw.ts"]
+	if !strings.Contains(client, "void request;") {
+		t.Errorf("an unused request parameter must be referenced\n%s", client)
+	}
+}
+
+// TestReservedNameCollisionFails turns the sharp edge of one file per proto into
+// a generation error: a message named like a fixed transport helper would be a
+// duplicate declaration in the same file.
+func TestReservedNameCollisionFails(t *testing.T) {
+	file := proto3File("api/v1/thing.proto", "api.v1")
+	file.MessageType = []*descriptorpb.DescriptorProto{
+		message("HttpRequest", scalarField("id", 1, descriptorpb.FieldDescriptorProto_TYPE_STRING)),
+		message("Res", scalarField("id", 1, descriptorpb.FieldDescriptorProto_TYPE_STRING)),
+	}
+	file.Service = []*descriptorpb.ServiceDescriptorProto{{
+		Name: proto.String("ThingService"),
+		Method: []*descriptorpb.MethodDescriptorProto{
+			methodWithRule("GetThing", "api.v1.HttpRequest", "api.v1.Res", getRule("/v1/things/{id}")),
+		},
+	}}
+	req := &pluginpb.CodeGeneratorRequest{
+		FileToGenerate: []string{"api/v1/thing.proto"},
+		ProtoFile:      []*descriptorpb.FileDescriptorProto{file},
+	}
+
+	resp := runRequest(t, req, "", nil)
+	if got := resp.GetError(); !strings.Contains(got, "HttpRequest") {
+		t.Fatalf("expected a reserved-name error, got %q", got)
+	}
+}
+
+// TestClientNoneIgnoresBadHTTPRules keeps the types-only escape hatch free of
+// annotation validation.
+func TestClientNoneIgnoresBadHTTPRules(t *testing.T) {
+	// An empty path is invalid, but client_style=none never parses it.
+	method := methodWithRule("GetThing", "api.v1.Req", "api.v1.Res", getRule(""))
+
+	resp := runRequest(t, serviceRequest(method), "client_style=none", nil)
+	if got := resp.GetError(); got != "" {
+		t.Fatalf("client_style=none must not validate HTTP rules, got %q", got)
+	}
+}

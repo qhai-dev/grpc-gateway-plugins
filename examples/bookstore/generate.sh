@@ -20,7 +20,7 @@ winpath() {
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 plugin="$tmp/protoc-gen-grpc-gateway-typescript"
-(cd "$root/protoc-gen-grpc-gateway-typescript" && go build -o "$plugin" ./cmd/protoc-gen-grpc-gateway-typescript)
+(cd "$root" && go build -o "$plugin" .)
 
 protoc_include="${PROTOC_INCLUDE:-}"
 if [ -z "$protoc_include" ]; then

@@ -11,8 +11,11 @@ import "google/protobuf/timestamp.proto";
 enum Genre {
   // GENRE_UNSPECIFIED is the zero value.
   GENRE_UNSPECIFIED = 0;
+  // GENRE_FICTION is narrative fiction.
   GENRE_FICTION = 1;
+  // GENRE_NONFICTION is factual prose.
   GENRE_NONFICTION = 2;
+  // GENRE_TECHNICAL is technical or reference material.
   GENRE_TECHNICAL = 3;
 }
 

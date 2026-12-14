@@ -1,16 +1,16 @@
 // Hand-written example: this file is not generated. It shows what calling the
 // generated clients looks like, and how to swap the transport.
 import { createFetchClient, HttpError } from "./transport.js";
-import type { Request, RequestOptions } from "./transport.js";
+import type { HttpRequest, HttpRequestOptions } from "./transport.js";
 import { createBookstoreServiceClient } from "./gen/bookstore/v1/bookstore.pb.gw.js";
 import { createShelfAdminServiceClient } from "./gen/bookstore/v1/admin.pb.gw.js";
 
 /**
- * A transport wrapper: the generated clients only know Request, so auth,
+ * A transport wrapper: the generated clients only know HttpRequest, so auth,
  * logging, retries or a mock can be layered on without touching generated code.
  */
-function withBearer(inner: Request, token: string): Request {
-  return <T>(request: RequestOptions): Promise<T> => {
+function withBearer(inner: HttpRequest, token: string): HttpRequest {
+  return <T>(request: HttpRequestOptions): Promise<T> => {
     const headers = new Headers(request.headers);
     headers.set("Authorization", `Bearer ${token}`);
     return inner<T>({ ...request, headers });
@@ -143,5 +143,5 @@ export async function runExample(): Promise<void> {
   // Not generated in v1, by design:
   //   bookstore.watchBooks(...)  // server streaming
   //   admin.importBooks(...)     // client streaming
-  // The client files carry a comment for each skipped RPC.
+  // The generated files carry a comment for each skipped RPC.
 }

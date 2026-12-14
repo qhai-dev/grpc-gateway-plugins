@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="color-scheme" content="light dark">
+<title>内部架构 | protoc-gen-grpc-gateway-typescript</title>
+<style>
+  :root {
+    color-scheme: light dark;
+
+    --bg: #f7f6f3;
+    --surface: #ffffff;
+    --surface-2: #f1efe9;
+    --text: #1c2127;
+    --muted: #59616c;
+    --border: #d9d5cc;
+    --accent: #1f5aa6;
+    --accent-soft: #e7eef9;
+    --accent-text: #123f78;
+    --code-bg: #f2f0ea;
+    --ok: #1f6b45;
+    --ok-soft: #e4f2ea;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101418;
+      --surface: #171c22;
+      --surface-2: #1e252d;
+      --text: #e7eaee;
+      --muted: #a7b0bb;
+      --border: #323b46;
+      --accent: #8ab4ff;
+      --accent-soft: #1b2a41;
+      --accent-text: #cfe0ff;
+      --code-bg: #1c232b;
+      --ok: #7fd1a5;
+      --ok-soft: #163126;
+    }
+  }
+
+  @supports (color: light-dark(white, black)) {
+    :root {
+      --bg: light-dark(#f7f6f3, #101418);
+      --surface: light-dark(#ffffff, #171c22);
+      --surface-2: light-dark(#f1efe9, #1e252d);
+      --text: light-dark(#1c2127, #e7eaee);
+      --muted: light-dark(#59616c, #a7b0bb);
+      --border: light-dark(#d9d5cc, #323b46);
+      --accent: light-dark(#1f5aa6, #8ab4ff);
+      --accent-soft: light-dark(#e7eef9, #1b2a41);
+      --accent-text: light-dark(#123f78, #cfe0ff);
+      --code-bg: light-dark(#f2f0ea, #1c232b);
+      --ok: light-dark(#1f6b45, #7fd1a5);
+      --ok-soft: light-dark(#e4f2ea, #163126);
+    }
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+
+  html { color-scheme: light dark; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC",
+      "Microsoft YaHei", sans-serif;
+    font-size: 16px;
+    line-height: 1.75;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 40px 24px 80px;
+  }
+
+  a { color: var(--accent-text); text-underline-offset: .18em; }
+  a:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  .eyebrow {
+    margin: 0;
+    font-size: 12px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  h1 {
+    margin: .25em 0 .3em;
+    font-size: clamp(28px, 4.2vw, 42px);
+    line-height: 1.15;
+    letter-spacing: -.01em;
+  }
+
+  .lede {
+    max-width: 72ch;
+    margin: 0;
+    font-size: 18px;
+    color: var(--muted);
+  }
+
+  nav.toc { margin-top: 28px; }
+  nav.toc ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  nav.toc a {
+    display: inline-block;
+    padding: 6px 13px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 14px;
+    text-decoration: none;
+  }
+  nav.toc a:hover { border-color: var(--accent); color: var(--accent-text); }
+
+  section { margin-top: 52px; scroll-margin-top: 24px; }
+
+  h2 {
+    margin: 0 0 18px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+    font-size: 25px;
+    line-height: 1.3;
+  }
+
+  h3 { margin: 28px 0 10px; font-size: 19px; line-height: 1.4; }
+
+  p { margin: 0 0 14px; }
+
+  code {
+    padding: .12em .36em;
+    border-radius: 5px;
+    background: var(--code-bg);
+    font-family: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas,
+      monospace;
+    font-size: .9em;
+  }
+
+  pre {
+    margin: 0;
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--code-bg);
+    overflow: auto;
+  }
+  pre code {
+    padding: 0;
+    background: none;
+    font-size: 13.5px;
+    line-height: 1.65;
+  }
+
+  .card {
+    padding: 20px 22px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+  }
+
+  .grid {
+    display: grid;
+    gap: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(430px, 1fr));
+  }
+
+  .pkg { border-left: 4px solid var(--accent); }
+  .pkg > header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 10px 12px;
+    margin-bottom: 6px;
+  }
+  .pkg h3 {
+    margin: 0;
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+    font-size: 18px;
+  }
+  .tag {
+    display: inline-block;
+    padding: 1px 10px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .pkg p { margin: 0 0 10px; }
+  .pkg td { padding: 8px 10px; font-size: 14px; }
+  .pkg td code { white-space: normal; overflow-wrap: break-word; }
+  .pkg .io {
+    margin: 12px 0 0;
+    padding-top: 12px;
+    border-top: 1px dashed var(--border);
+    font-size: 14.5px;
+  }
+  .pkg .io strong { color: var(--muted); font-weight: 600; }
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14.5px;
+  }
+  th, td {
+    padding: 10px 14px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--border);
+  }
+  thead th {
+    background: var(--surface-2);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody td:first-child { white-space: nowrap; }
+  td code { white-space: nowrap; }
+
+  figure { margin: 22px 0 0; }
+
+  .diagram {
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    overflow-x: auto;
+  }
+  .diagram svg {
+    display: block;
+    width: 100%;
+    min-width: 720px;
+    height: auto;
+  }
+  .diagram svg text {
+    font-family: system-ui, -apple-system, "Segoe UI", "Noto Sans SC",
+      "Microsoft YaHei", sans-serif;
+  }
+  figcaption {
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .flow-box {
+    fill: var(--surface);
+    stroke: var(--border);
+    stroke-width: 1.5;
+  }
+  .flow-stage {
+    fill: var(--surface);
+    stroke: var(--accent);
+    stroke-width: 2;
+  }
+  .flow-side {
+    fill: var(--surface-2);
+    stroke: var(--border);
+    stroke-width: 1.5;
+  }
+  .flow-line {
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.6;
+  }
+  .flow-line-dashed {
+    fill: none;
+    stroke: var(--muted);
+    stroke-width: 1.4;
+    stroke-dasharray: 5 5;
+  }
+  .flow-title {
+    fill: var(--text);
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .flow-sub { fill: var(--muted); font-size: 12.5px; }
+  .flow-mono {
+    font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+
+  .callout {
+    padding: 16px 20px;
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--ok);
+    border-radius: 12px;
+    background: var(--ok-soft);
+  }
+  .callout p:last-child { margin-bottom: 0; }
+
+  ol.steps { margin: 0; padding-left: 1.4em; }
+  ol.steps li { margin-bottom: 10px; }
+  ol.steps li:last-child { margin-bottom: 0; }
+
+  footer {
+    margin-top: 64px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  @media (max-width: 700px) {
+    .wrap { padding: 28px 16px 64px; }
+    th, td { padding: 9px 10px; }
+    .table-wrap table:has(thead) { min-width: 760px; }
+  }
+
+  @media print {
+    body { background: #fff; color: #000; }
+    nav.toc { display: none; }
+    .diagram { overflow: visible; }
+    section { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="eyebrow">Architecture note · internal</p>
+  <h1>protoc-gen-grpc-gateway-typescript 内部架构</h1>
+  <p class="lede">
+    这个插件把 protoc / buf 送来的一次 <code>CodeGeneratorRequest</code>，
+    变成每个 proto 对应的一对 TypeScript 文件。下面按包说明职责、输入输出和整体数据流。
+  </p>
+</header>
+
+<nav class="toc" aria-label="目录">
+  <ul>
+    <li><a href="#shape">先看数据形状</a></li>
+    <li><a href="#flow">整体流程图</a></li>
+    <li><a href="#packages">六个包的职责</a></li>
+    <li><a href="#deps">依赖方向</a></li>
+    <li><a href="#chain">一次生成的调用链</a></li>
+    <li><a href="#design">关键设计点</a></li>
+    <li><a href="#change">改哪里</a></li>
+  </ul>
+</nav>
+
+<main>
+
+<section id="shape">
+  <h2>先看数据形状</h2>
+  <p>
+    整条流水线只传递五种东西。先记住它们，后面的每个包都只是其中一段的转换器。
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>阶段</th><th>数据形状</th><th>由谁产生</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>协议输入</td>
+          <td><code>*pluginpb.CodeGeneratorRequest</code></td>
+          <td>protoc / buf</td>
+          <td>二进制从 stdin 进来，含全部 descriptor、待生成文件列表和参数字符串。</td>
+        </tr>
+        <tr>
+          <td>protogen 视图</td>
+          <td><code>*protogen.Plugin</code></td>
+          <td><code>internal/plugin</code></td>
+          <td>把 descriptor 包装成带注释、Go import 记账的节点，并收集输出文件。</td>
+        </tr>
+        <tr>
+          <td>生成模型</td>
+          <td><code>*data.Model</code></td>
+          <td><code>internal/data</code></td>
+          <td>已解析好 TS 名字、字段类型、service、method、HTTP binding 和访问链。</td>
+        </tr>
+        <tr>
+          <td>文本</td>
+          <td><code>string</code>（每个文件一份）</td>
+          <td><code>internal/generator</code> + <code>internal/ts</code></td>
+          <td>每个 proto 一份完整的 <code>.pb.gw.ts</code> 内容。</td>
+        </tr>
+        <tr>
+          <td>协议输出</td>
+          <td><code>*pluginpb.CodeGeneratorResponse</code></td>
+          <td><code>internal/plugin</code></td>
+          <td>编码回 stdout；用户输入错误写进 <code>response.error</code>，进程仍以 0 退出。</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="flow">
+  <h2>整体流程图</h2>
+
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 900 840" role="img" aria-labelledby="flow-title flow-desc">
+        <title id="flow-title">生成流水线：protoc 请求经过 plugin、ir、generator、ts，回到 protoc 写文件</title>
+        <desc id="flow-desc">
+          自上而下共七步。protoc 或 buf 把 CodeGeneratorRequest 写到标准输入；
+          internal/plugin 解析参数、补 M 映射并交给 protogen；
+          internal/data 三遍扫描 descriptor，期间调用 internal/httprule 解析 google.api.http；
+          internal/generator 在同一个文件里渲染类型声明和客户端声明，类型表达式由 Renderer 生成；
+          internal/ts 拼装 header、imports 和 body；
+          internal/plugin 把结果编码成 CodeGeneratorResponse 写回标准输出；
+          最后由 protoc 写出 .pb.gw.ts。
+          internal/contract 被 plugin、ir、generator 共用，提供输出路径、命名、import 和文件头。
+        </desc>
+
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5"
+                  markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 z" fill="var(--muted)"></path>
+          </marker>
+        </defs>
+
+        <!-- 左侧：contract 横跨三个阶段 -->
+        <rect class="flow-side" x="20" y="120" width="200" height="460" rx="14"></rect>
+        <text class="flow-title flow-mono" x="40" y="152" font-size="15">internal/contract</text>
+        <text class="flow-sub" x="40" y="182">输出路径 · 命名</text>
+        <text class="flow-sub" x="40" y="204">import · 参数 · header</text>
+        <text class="flow-sub" x="40" y="236">被下面三个包共用</text>
+        <text class="flow-sub" x="40" y="258">它本身不读 descriptor</text>
+
+        <line class="flow-line-dashed" x1="220" y1="166" x2="270" y2="166"
+              marker-end="url(#arrow)"></line>
+        <line class="flow-line-dashed" x1="220" y1="298" x2="270" y2="298"
+              marker-end="url(#arrow)"></line>
+        <line class="flow-line-dashed" x1="220" y1="434" x2="270" y2="434"
+              marker-end="url(#arrow)"></line>
+
+        <!-- 主列 -->
+        <rect class="flow-box" x="270" y="20" width="360" height="64" rx="12"></rect>
+        <text class="flow-title" x="450" y="48" text-anchor="middle">protoc / buf</text>
+        <text class="flow-sub" x="450" y="70" text-anchor="middle">CodeGeneratorRequest → stdin</text>
+
+        <line class="flow-line" x1="450" y1="84" x2="450" y2="118"
+              marker-end="url(#arrow)"></line>
+
+        <rect class="flow-stage" x="270" y="120" width="360" height="92" rx="12"></rect>
+        <text class="flow-title flow-mono" x="450" y="148" text-anchor="middle">internal/plugin</text>
+        <text class="flow-sub" x="450" y="170" text-anchor="middle">Run → Handle</text>
+        <text class="flow-sub" x="450" y="190" text-anchor="middle">参数 · prepareRequest · protogen · 响应</text>
+
+        <line class="flow-line" x1="450" y1="212" x2="450" y2="246"
+              marker-end="url(#arrow)"></line>
+
+        <rect class="flow-stage" x="270" y="248" width="360" height="100" rx="12"></rect>
+        <text class="flow-title flow-mono" x="450" y="276" text-anchor="middle">internal/data</text>
+        <text class="flow-sub" x="450" y="298" text-anchor="middle">Builder.Build · 三遍扫描</text>
+        <text class="flow-sub" x="450" y="318" text-anchor="middle">类型索引 · 字段 · service / binding</text>
+
+        <!-- 右侧：httprule 只在 ir 阶段被调用 -->
+        <rect class="flow-side" x="680" y="248" width="200" height="100" rx="14"></rect>
+        <text class="flow-title flow-mono" x="700" y="278" font-size="15">internal/httprule</text>
+        <text class="flow-sub" x="700" y="302">Rules · QueryLeaves</text>
+        <text class="flow-sub" x="700" y="324">路径 / query / body</text>
+        <line class="flow-line-dashed" x1="680" y1="298" x2="632" y2="298"
+              marker-end="url(#arrow)"></line>
+
+        <line class="flow-line" x1="450" y1="348" x2="450" y2="382"
+              marker-end="url(#arrow)"></line>
+
+        <rect class="flow-stage" x="270" y="384" width="360" height="100" rx="12"></rect>
+        <text class="flow-title flow-mono" x="450" y="412" text-anchor="middle">internal/generator</text>
+        <text class="flow-sub" x="450" y="434" text-anchor="middle">GenerateAll</text>
+        <text class="flow-sub" x="450" y="454" text-anchor="middle">TypesGenerator · ClientGenerator · Renderer</text>
+
+        <line class="flow-line" x1="450" y1="484" x2="450" y2="518"
+              marker-end="url(#arrow)"></line>
+
+        <rect class="flow-box" x="270" y="520" width="360" height="92" rx="12"></rect>
+        <text class="flow-title flow-mono" x="450" y="548" text-anchor="middle">internal/ts</text>
+        <text class="flow-sub" x="450" y="570" text-anchor="middle">ts.File</text>
+        <text class="flow-sub" x="450" y="590" text-anchor="middle">header · imports · body · WriteString</text>
+
+        <line class="flow-line" x1="450" y1="612" x2="450" y2="646"
+              marker-end="url(#arrow)"></line>
+
+        <rect class="flow-box" x="270" y="648" width="360" height="64" rx="12"></rect>
+        <text class="flow-title" x="450" y="676" text-anchor="middle">CodeGeneratorResponse</text>
+        <text class="flow-sub" x="450" y="698" text-anchor="middle">stdout</text>
+
+        <line class="flow-line" x1="450" y1="712" x2="450" y2="744"
+              marker-end="url(#arrow)"></line>
+
+        <rect class="flow-box" x="270" y="746" width="360" height="66" rx="12"></rect>
+        <text class="flow-title" x="450" y="774" text-anchor="middle">protoc 写盘</text>
+        <text class="flow-sub" x="450" y="796" text-anchor="middle">user/v1/user.pb.gw.ts</text>
+      </svg>
+    </div>
+    <figcaption>
+      图 1：一次生成的主流水线。实线是主数据流，虚线是“被调用 / 共用”。
+      图在窄屏上可横向滚动。
+    </figcaption>
+  </figure>
+
+  <h3>图 1 的文字版</h3>
+  <ol class="steps">
+    <li>protoc 或 buf 把 <code>CodeGeneratorRequest</code> 编码到标准输入。</li>
+    <li><code>internal/plugin</code> 读请求，先记录 <code>M&lt;proto&gt;=&lt;module&gt;</code> 映射，再给缺 <code>go_package</code> 的 proto 合成映射，然后交给 <code>protogen</code> 得到 <code>*protogen.Plugin</code>。</li>
+    <li><code>internal/data</code> 对 descriptor 做三遍扫描，建立类型索引，解析字段和 service。期间调用 <code>internal/httprule</code> 把 <code>google.api.http</code> 规则拆成 path、query、body。</li>
+    <li><code>internal/generator</code> 对每个待生成文件渲染类型声明和客户端声明，两者写进同一个文件；字段类型交给 <code>Renderer</code> 变成 TypeScript 表达式。</li>
+    <li><code>internal/ts</code> 负责拼 header、排序 import、缩进和最终字符串。</li>
+    <li><code>internal/plugin</code> 把内容放进 <code>CodeGeneratorResponse</code> 写回标准输出。</li>
+    <li>protoc 按响应里的文件名写出 <code>.pb.gw.ts</code>。</li>
+  </ol>
+</section>
+
+<section id="packages">
+  <h2>六个包的职责</h2>
+  <p>
+    每个包只做一段转换。判断一个改动该落在哪，先问“它处理的是协议、契约、规则、模型、渲染，还是文本格式”。
+  </p>
+
+  <div class="grid">
+
+    <article class="card pkg">
+      <header>
+        <h3>internal/plugin</h3>
+        <span class="tag">协议边界</span>
+      </header>
+      <p>
+        唯一接触 stdin / stdout 的包。它把 protoc 协议翻译成 <code>protogen</code> 能吃的请求，
+        再把生成回调的结果包成响应。它也负责区分“用户错误”和“管道错误”。
+      </p>
+      <div class="table-wrap" style="margin-top:12px">
+        <table>
+          <tbody>
+            <tr><td><code>run.go</code></td><td><code>Run</code> / <code>Handle</code>：读请求、声明 editions 特性、调用生成回调、组装响应。</td></tr>
+            <tr><td><code>params.go</code></td><td><code>paramSet</code>：把参数路由给 <code>contract.Options</code> 或 <code>generator.Options</code>；提前记录 <code>M</code> 映射。</td></tr>
+            <tr><td><code>request.go</code></td><td><code>prepareRequest</code>：为没有 <code>go_package</code> 的 proto 合成内部 Go import path。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="io"><strong>输入</strong> <code>CodeGeneratorRequest</code> + 两组 options<br>
+        <strong>输出</strong> <code>CodeGeneratorResponse</code>，或管道失败时非零退出<br>
+        <strong>不负责</strong> 不读字段语义，不渲染 TS，不决定文件后缀。</p>
+    </article>
+
+    <article class="card pkg">
+      <header>
+        <h3>internal/contract</h3>
+        <span class="tag">单一事实来源</span>
+      </header>
+      <p>
+        生成契约。输出文件叫什么、类型和字段叫什么、import 怎么写、哪些 proto 跳过、文件头长什么样，
+        全部在这里决定。渲染器需要路径或名字时只问它，不自己拼字符串。
+      </p>
+      <div class="table-wrap" style="margin-top:12px">
+        <table>
+          <tbody>
+            <tr><td><code>options.go</code></td><td><code>Options</code>、<code>Set</code>、<code>Validate</code>，以及后缀、导入扩展名、<code>long_type</code>、<code>M</code> 映射等参数。</td></tr>
+            <tr><td><code>file.go</code></td><td><code>OutputFile</code>、<code>ImportPath</code>、<code>ImportAlias</code>、<code>SkipProto</code>、<code>Header</code>。</td></tr>
+            <tr><td><code>naming.go</code></td><td><code>FieldName</code>、<code>TypeName</code>、<code>LowerCamel</code>、<code>ClientName</code>、<code>FactoryName</code>。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="io"><strong>输入</strong> 参数字符串 + proto 路径<br>
+        <strong>输出</strong> 路径、别名、名字、header 等纯字符串<br>
+        <strong>不负责</strong> 不读 descriptor，不写文件。</p>
+    </article>
+
+    <article class="card pkg">
+      <header>
+        <h3>internal/httprule</h3>
+        <span class="tag">HTTP 语义</span>
+      </header>
+      <p>
+        解析 <code>google.api.http</code>，回答三个问题：哪些字段进 URL 路径，哪些进 query，
+        哪个字段进 body。语义对齐 grpc-gateway 的 runtime，而不是通用的 OpenAPI 序列化。
+      </p>
+      <div class="table-wrap" style="margin-top:12px">
+        <table>
+          <tbody>
+            <tr><td><code>template.go</code></td><td>路径模板：<code>{id}</code>、<code>{name=shippers/*}</code>、<code>:verb</code>、多段变量。</td></tr>
+            <tr><td><code>binding.go</code></td><td><code>Rules</code>：主规则 + <code>additional_bindings</code>，解析 GET/POST/custom，校验字段存在。</td></tr>
+            <tr><td><code>query.go</code></td><td><code>QueryLeaves</code>：按 gateway 的 <code>PopulateQueryParameters</code> 收集可表达的叶子字段。</td></tr>
+            <tr><td><code>paths.go</code></td><td><code>BoundPaths</code>：路径变量绑定的字段，用于从 query 中排除。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="io"><strong>输入</strong> <code>protoreflect.MethodDescriptor</code><br>
+        <strong>输出</strong> <code>[]*Rule</code> 和 <code>[]Leaf</code><br>
+        <strong>不负责</strong> 不生成 TS，不决定字段的 TS 名字。</p>
+    </article>
+
+    <article class="card pkg">
+      <header>
+        <h3>internal/data</h3>
+        <span class="tag">模型层</span>
+      </header>
+      <p>
+        唯一读 <code>protogen</code> / <code>protoreflect</code> descriptor 的包。它把 proto 语义压平成两个渲染器都能直接消费的模型，
+        并把所有可能失败的解析提前到这里，保证后面只做字符串拼接。
+      </p>
+      <div class="table-wrap" style="margin-top:12px">
+        <table>
+          <tbody>
+            <tr><td><code>model.go</code></td><td><code>Model</code>、<code>File</code>、<code>Message</code>、<code>Enum</code>、<code>Field</code>、<code>Oneof</code> 和查找索引。</td></tr>
+            <tr><td><code>build.go</code></td><td><code>Builder</code>：文件 → 类型 → 字段/服务三遍扫描，名称冲突检测，<code>buildMethod</code>。</td></tr>
+            <tr><td><code>type.go</code></td><td><code>Type</code> 与 <code>Kind</code>：scalar、enum、message、map、any。</td></tr>
+            <tr><td><code>service.go</code></td><td><code>Service</code>、<code>Method</code>、<code>Binding</code>、<code>PathVariable</code>、<code>QueryField</code>。</td></tr>
+            <tr><td><code>access.go</code></td><td><code>Access</code>：把 <code>user.id</code> 解析成 <code>request.user?.id</code> 这样的属性链。</td></tr>
+            <tr><td><code>wkt.go</code></td><td>well-known type 分类，例如 <code>Timestamp</code> 内联成 <code>string</code>。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="io"><strong>输入</strong> <code>*protogen.Plugin</code> + <code>contract.Options</code> + <code>BuildOptions</code><br>
+        <strong>输出</strong> <code>*data.Model</code><br>
+        <strong>不负责</strong> 不拼 TS 文本，不决定缩进或 import 顺序。</p>
+    </article>
+
+    <article class="card pkg">
+      <header>
+        <h3>internal/generator</h3>
+        <span class="tag">渲染层</span>
+      </header>
+      <p>
+        把模型变成 TypeScript 文本。两个渲染器共享同一个 <code>ts.File</code>、类型表达式渲染器和一组渲染参数，
+        所以同一个 proto 的 message 与 service 写在同一个文件里；
+        客户端声明里的 URL、query、body 组装逻辑也在这里。
+      </p>
+      <div class="table-wrap" style="margin-top:12px">
+        <table>
+          <tbody>
+            <tr><td><code>pipeline.go</code></td><td><code>GenerateAll</code>：校验参数、建 IR、逐文件渲染、检测重复输出名。</td></tr>
+            <tr><td><code>options.go</code></td><td><code>enum_style</code>、<code>oneof_style</code>、<code>emit_comments</code>、<code>client_style</code>、<code>strict_http</code>、<code>streaming</code>。</td></tr>
+            <tr><td><code>types.go</code></td><td><code>TypesGenerator</code>：enum 三种风格、message 的 flat / oneof union 形式、JSDoc。</td></tr>
+            <tr><td><code>client.go</code></td><td><code>ClientGenerator</code>：transport 类型、factory / functions、URL 拼接、<code>URLSearchParams</code>、body 与 <code>response_body</code>。</td></tr>
+            <tr><td><code>typeref.go</code></td><td><code>Renderer</code>：把 <code>ir.Type</code> 渲染成 TS 表达式，并登记 namespace import；WKT 内联；<code>JsonValue</code> 别名。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="io"><strong>输入</strong> <code>*data.Model</code> + 两组 options<br>
+        <strong>输出</strong> 每个 proto 的 <code>.pb.gw.ts</code> 字符串<br>
+        <strong>不负责</strong> 不读 descriptor，不解析参数，不决定文件路径。</p>
+    </article>
+
+    <article class="card pkg">
+      <header>
+        <h3>internal/ts</h3>
+        <span class="tag">文本格式</span>
+      </header>
+      <p>
+        TypeScript 文本写入器。只关心 header、import 排序、缩进和转义，不懂 proto，也不做语义判断。
+        它的存在让渲染器写“行”，而不是拼一大段字符串。
+      </p>
+      <div class="table-wrap" style="margin-top:12px">
+        <table>
+          <tbody>
+            <tr><td><code>writer.go</code></td><td><code>File</code>：<code>P</code> / <code>Indent</code> / <code>PVerbatim</code>，<code>AddNamespaceImport</code> 去重与别名冲突，<code>WriteString</code>。</td></tr>
+            <tr><td><code>file.go</code></td><td><code>Property</code>、<code>Quote</code>、<code>Access</code>、<code>JSDoc</code>、<code>IsIdentifier</code>。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="io"><strong>输入</strong> 渲染器写入的行<br>
+        <strong>输出</strong> 完整文件字符串<br>
+        <strong>不负责</strong> 不判断类型、不决定名字。</p>
+    </article>
+
+  </div>
+
+  <h3>组合根 main.go</h3>
+  <p>
+    根目录的 <code>main.go</code> 只有 27 行。它创建两套默认参数，调用
+    <code>plugin.Run</code>，并把 <code>generator.GenerateAll</code> 作为回调传进去。
+    没有业务逻辑，也没有包之间的隐式全局状态。
+  </p>
+</section>
+
+<section id="deps">
+  <h2>依赖方向</h2>
+  <p>
+    依赖是单向的，没有环。上层可以依赖下层，下层不知道上层的存在。
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>包</th><th>依赖</th><th>被谁依赖</th><th>边界规则</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>internal/plugin</code></td><td><code>contract</code></td><td><code>main</code></td><td>只认协议和 options 接口，不认识 <code>generator</code> 的具体类型。</td></tr>
+        <tr><td><code>internal/contract</code></td><td>无</td><td><code>plugin</code>、<code>ir</code>、<code>generator</code></td><td>纯字符串规则，不依赖 descriptor。</td></tr>
+        <tr><td><code>internal/httprule</code></td><td>protobuf annotations</td><td><code>ir</code></td><td>只解析规则，不认识 TS 名字。</td></tr>
+        <tr><td><code>internal/data</code></td><td><code>contract</code>、<code>httprule</code></td><td><code>generator</code></td><td>唯一读 descriptor 的地方，错误在这里暴露。</td></tr>
+        <tr><td><code>internal/generator</code></td><td><code>contract</code>、<code>ir</code>、<code>ts</code></td><td><code>main</code></td><td>只读 IR，不碰 <code>protoreflect</code>；<code>plugin</code> 只拿到 <code>func(*protogen.Plugin) error</code> 回调，不 import 它。</td></tr>
+        <tr><td><code>internal/ts</code></td><td>无</td><td><code>generator</code></td><td>纯文本工具，零业务语义。</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="callout" style="margin-top:18px">
+    <p>
+      <strong>边界判断：</strong>
+      如果一段代码需要知道 proto 字段长什么样，它属于 <code>ir</code>；
+      如果它决定输出长什么样，它属于 <code>generator</code>；
+      如果它决定“叫什么、放哪里”，它属于 <code>contract</code>；
+      如果它只负责协议收发，它属于 <code>plugin</code>。
+    </p>
+  </div>
+</section>
+
+<section id="chain">
+  <h2>一次生成的调用链</h2>
+  <p>以 <code>user/v1/user.proto</code> 为例，从进到出走一遍。</p>
+  <ol class="steps">
+    <li>
+      <strong>读请求。</strong>
+      <code>plugin.Run</code> 从 stdin 读出二进制，<code>proto.Unmarshal</code> 成
+      <code>CodeGeneratorRequest</code>。
+    </li>
+    <li>
+      <strong>记参数。</strong>
+      <code>Handle</code> 先创建 <code>paramSet</code>，调用 <code>applyModuleMappings</code>
+      从原始参数字符串里记下 <code>M&lt;proto&gt;=&lt;module&gt;</code>。
+      必须在 <code>protogen</code> 之前做，因为 <code>protogen</code> 会吞掉所有 <code>M</code> 参数。
+    </li>
+    <li>
+      <strong>补 Go 路径。</strong>
+      <code>prepareRequest</code> 给没有 <code>go_package</code> 的 proto 合成稳定的
+      <code>M</code> 映射，让 <code>protogen</code> 的 Go 记账能跑通。这些合成项不会进入生成的 TS。
+    </li>
+    <li>
+      <strong>交给 protogen。</strong>
+      <code>protogen.Options{ParamFunc: paramSet.Set}.New(req)</code> 解析 descriptor，
+      每个参数再按“contract 优先、generator 兜底”的顺序路由；未知参数直接报用户错误。
+    </li>
+    <li>
+      <strong>建模型。</strong>
+      <code>generator.GenerateAll</code> 调用 <code>ir.NewBuilder(...).Build</code>。
+      <code>Build</code> 分三遍：先给每个 proto 建 <code>File</code>，再索引所有 message / enum 并计算
+      <code>TSName</code>、检测同名冲突，最后解析生成文件的字段和 service。
+    </li>
+    <li>
+      <strong>解析 HTTP 规则。</strong>
+      对每个 method，<code>httprule.Rules</code> 解析注解；每个 binding 用
+      <code>ResolveAccess</code> 把 path、body、response_body 的字段路径变成 TS 访问链；
+      <code>QueryLeaves</code> 收集 query 字段并排除 path / body 已覆盖的部分。
+      streaming 或没有注解的方法在这里被标记为跳过。
+    </li>
+    <li>
+      <strong>渲染类型声明。</strong>
+      <code>TypesGenerator.Generate</code> 建一个 <code>ts.File</code>，写 header，
+      收集本文件的本地类型名，然后按声明顺序写 enum 和 message，并返回这个文件和绑定其上的
+      <code>Renderer</code>。字段类型走 <code>Renderer.Type</code>；跨文件引用通过
+      <code>contract.ImportPath</code> 拿到模块说明符和别名，再交给
+      <code>ts.AddNamespaceImport</code> 去重。
+    </li>
+    <li>
+      <strong>渲染客户端声明。</strong>
+      <code>ClientGenerator.Generate</code> 复用同一个 <code>Renderer</code>，把 service 声明写进一个临时
+      <code>ts.File</code>，所以同文件的 message 用本地名、跨文件类型仍走 namespace import。
+      pipeline 再按需写入 <code>JsonValue</code>、固定的 <code>HttpRequest</code> /
+      <code>HttpRequestOptions</code> / <code>HttpCallOptions</code> 和
+      <code>encodePathSegments</code>，最后拼上 service 声明。固定名与 proto 声明冲突时直接报生成错误。
+    </li>
+    <li>
+      <strong>交给 protogen 输出。</strong>
+      <code>p.NewGeneratedFile(name, ...)</code> + <code>Write</code> 把字符串放进响应；
+      <code>gen.Response()</code> 编码后写回 stdout。
+    </li>
+    <li>
+      <strong>protoc 写盘。</strong>
+      响应里的文件名就是 <code>user/v1/user.pb.gw.ts</code>，由 protoc 按
+      <code>--ts_out</code> 目录写出。
+    </li>
+  </ol>
+</section>
+
+<section id="design">
+  <h2>关键设计点</h2>
+
+  <h3>1. contract 是输出路径的唯一锚点</h3>
+  <p>
+    所有后缀、import 扩展名、别名折叠和跳过规则都在 <code>internal/contract</code>。
+    渲染器不自己拼 <code>strings.TrimSuffix(...)</code>，所以改命名规则只需要改一个包，
+    也不会出现“types 文件改了、client 的 import 没改”的漂移。
+  </p>
+
+  <h3>2. 模型层把错误挡在渲染之前</h3>
+  <p>
+    字段路径不存在、path 模板非法、body 指向了不存在的字段、TS 名字冲突，
+    这些都在 <code>ir</code> / <code>httprule</code> 阶段变成 <code>error</code>。
+    渲染阶段因此可以假设输入已经合法，只做字符串拼接。
+  </p>
+
+  <h3>3. 渲染器不读 descriptor</h3>
+  <p>
+    <code>internal/generator</code> 只接收 <code>*data.Model</code>。这带来两个好处：
+    渲染逻辑可以用 <code>testdata/fixture.pb</code> 离线测试，不需要 protoc；
+    类型映射和 HTTP 规则的变化集中在一个地方，不会散落到模板里。
+  </p>
+
+  <h3>4. 输出是确定性的</h3>
+  <p>
+    import 按模块名排序，声明按 proto 声明顺序，header 里没有时间戳和绝对路径。
+    同一份输入跑两次，输出字节一致。这也是 golden 测试和示例 diff 能当回归检查的前提。
+  </p>
+
+  <h3>5. 生成文件自包含</h3>
+  <p>
+    每个 <code>.pb.gw.ts</code> 自己声明 <code>HttpRequest</code>、<code>HttpRequestOptions</code>、
+    <code>HttpCallOptions</code>，不生成共享 runtime 模块。代价是少量重复声明，
+    换来的是每个文件可以独立编译、独立作为 Bazel 输出，应用只需要实现一次结构相同的
+    <code>HttpRequest</code> 函数。名字带 <code>Http</code> 前缀是为了避开常见的
+    <code>Request</code> / <code>RequestOptions</code> message；如果 proto 仍声明了同名的固定 helper，
+    生成阶段会报错而不是留下一个 <code>tsc</code> 才发现的重复声明。
+  </p>
+
+  <h3>6. 协议错误分类</h3>
+  <p>
+    参数错误、descriptor 错误、缺少必需注解都属于用户输入错误，写进
+    <code>CodeGeneratorResponse.error</code>，进程仍以 0 退出；
+    只有 stdin 读不了、stdout 写不了这类管道故障才非零退出。
+    这样 Buf 和 protoc 会把前者格式化成“生成错误”，而不是“插件崩溃”。
+  </p>
+</section>
+
+<section id="change">
+  <h2>改哪里</h2>
+  <p>按改动类型定位包，避免在错误的层里加逻辑。</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>想改什么</th><th>改哪里</th><th>不要改哪里</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>新增一个契约参数</td>
+          <td><code>internal/contract/options.go</code> 的 <code>Set</code> / <code>Validate</code></td>
+          <td><code>plugin/params.go</code> 只做路由，不需要知道参数名。</td>
+        </tr>
+        <tr>
+          <td>新增一个渲染参数</td>
+          <td><code>internal/generator/options.go</code></td>
+          <td>不要放进 contract，除非它影响路径或命名。</td>
+        </tr>
+        <tr>
+          <td>新增 proto 类型到 TS 的映射</td>
+          <td><code>ir/build.go</code> 的 <code>resolveSingular</code> + <code>generator/typeref.go</code></td>
+          <td>不要在 <code>types.go</code> 里写类型判断。</td>
+        </tr>
+        <tr>
+          <td>改 query 参数规则</td>
+          <td><code>internal/httprule/query.go</code></td>
+          <td>不要在 client 渲染器里补规则。</td>
+        </tr>
+        <tr>
+          <td>改路径模板解析</td>
+          <td><code>internal/httprule/template.go</code></td>
+          <td>不要改 <code>ir</code> 的访问链解析。</td>
+        </tr>
+        <tr>
+          <td>改输出文件名或 import 写法</td>
+          <td><code>internal/contract/file.go</code></td>
+          <td>不要在渲染器里拼路径。</td>
+        </tr>
+        <tr>
+          <td>改 enum / oneof 的输出形态</td>
+          <td><code>internal/generator/types.go</code></td>
+          <td>不要改模型层的字段结构。</td>
+        </tr>
+        <tr>
+          <td>改客户端方法形态或 URL 拼接</td>
+          <td><code>internal/generator/client.go</code></td>
+          <td>不要动 <code>httprule</code> 的规则语义。</td>
+        </tr>
+        <tr>
+          <td>改协议错误处理或 editions 声明</td>
+          <td><code>internal/plugin/run.go</code></td>
+          <td>不要把用户错误变成非零退出。</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>测试分布</h3>
+  <div class="table-wrap" style="margin-top:12px">
+    <table>
+      <thead>
+        <tr><th>层</th><th>测试</th><th>验证什么</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>契约</td><td><code>internal/contract/file_test.go</code></td><td>输出路径、相对 import、别名。</td></tr>
+        <tr><td>规则</td><td><code>internal/httprule/template_test.go</code></td><td>模板解析、变量、verb、多段路径。</td></tr>
+        <tr><td>协议</td><td><code>internal/plugin/run_test.go</code>、<code>params_test.go</code></td><td>错误分类、<code>M</code> 映射、editions 声明。</td></tr>
+        <tr><td>渲染</td><td><code>internal/generator/*_test.go</code></td><td>golden 输出、类型矩阵、oneof、冲突、跳过规则。</td></tr>
+        <tr><td>文本</td><td><code>internal/ts/writer_test.go</code></td><td>import 排序、缩进、JSDoc。</td></tr>
+        <tr><td>端到端</td><td><code>examples/bookstore</code></td><td>真实 proto 生成后用严格 <code>tsc</code> 编译。</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <p>
+    文档对应仓库当前工作区：根目录 <code>main.go</code> 与 <code>internal/</code> 下的六个包。
+    生成逻辑的单一事实来源始终是代码，本文只描述结构与边界。
+  </p>
+</footer>
+
+</div>
+</body>
+</html>
