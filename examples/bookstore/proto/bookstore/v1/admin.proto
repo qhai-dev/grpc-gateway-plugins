@@ -30,15 +30,18 @@ service ShelfAdminService {
 
 // DeleteShelfRequest identifies the shelf to delete.
 message DeleteShelfRequest {
+  // shelf is the shelf id or resource name.
   string shelf = 1;
 }
 
 // ImportBooksRequest is one streamed book.
 message ImportBooksRequest {
+  // book is one book from the client stream.
   Book book = 1;
 }
 
 // ImportBooksResponse reports how many books were imported.
 message ImportBooksResponse {
+  // imported is how many books the server accepted.
   int32 imported = 1;
 }

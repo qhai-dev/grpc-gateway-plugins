@@ -11,13 +11,11 @@ proto/
   bookstore/v1/bookstore.proto   public service, most HTTP rule shapes
   bookstore/v1/admin.proto       second service in its own file
 gen/
-  common/v1/money.pb.ts
-  bookstore/v1/types.pb.ts
-  bookstore/v1/bookstore.pb.ts
+  common/v1/money.pb.gw.ts
+  bookstore/v1/types.pb.gw.ts
   bookstore/v1/bookstore.pb.gw.ts
-  bookstore/v1/admin.pb.ts
   bookstore/v1/admin.pb.gw.ts
-transport.ts                     hand-written Request implementation
+transport.ts                     hand-written HttpRequest implementation
 usage.ts                         hand-written call sites
 ```
 
@@ -31,7 +29,8 @@ Typecheck the generated output, `transport.ts` and `usage.ts`:
 
 ```sh
 cd examples/bookstore
-tsc -p tsconfig.json
+npm install
+npm run typecheck
 ```
 
 ## What each scenario shows
@@ -52,9 +51,9 @@ tsc -p tsconfig.json
 | `body: "field"` | `createBook` → `body: request.book`; `moveBook` → `body: request.destination` |
 | `response_body` | `getBook` / `getBookBinding2` return `Book`, not `GetBookResponse` |
 | `additional_bindings` | `getBookBinding2` → `/v1/isbn/{isbn}`, with its own query fields |
-| Cross-file, same package | `bookstore.pb.gw.ts` imports `./types.pb.js` |
-| Cross-package | `types.pb.ts` imports `../../common/v1/money.pb.js` |
-| `google.protobuf.Struct` | `getShelfStats` returns `Record<string, JsonValue>`; the client file declares `JsonValue` |
+| Cross-file, same package | `bookstore.pb.gw.ts` imports `./types.pb.gw.js` |
+| Cross-package | `types.pb.gw.ts` imports `../../common/v1/money.pb.gw.js` |
+| `google.protobuf.Struct` | `getShelfStats` returns `Record<string, JsonValue>`; the file declares `JsonValue` |
 | `google.protobuf.Empty` | `admin.deleteShelf` returns `Record<string, never>` |
 | `google.protobuf.Timestamp` | `Book.publishedAt`, `Shelf.createdAt` are `string` |
 | `google.protobuf.Duration` | `Book.loanPeriod` is a string such as `"336h"` |
@@ -69,35 +68,42 @@ tsc -p tsconfig.json
 
 ## The generated surface
 
-Every proto file gets its own pair of modules, named like the Go toolchain:
+Every proto file gets one module, named like protoc-gen-grpc-gateway's
+`.pb.gw.go`. It holds the messages and enums, then the fixed transport contract,
+then the service client:
 
 ```ts
 // bookstore/v1/bookstore.pb.gw.ts
-export interface RequestOptions {
+export type GetShelfRequest = {
+  shelf?: string;
+};
+// ... other messages ...
+
+export interface HttpRequestOptions {
   url: string;
   method: string;
   body?: unknown;
   headers?: HeadersInit;
   signal?: AbortSignal;
 }
-export type CallOptions = Omit<RequestOptions, "url" | "method" | "body">;
-export type Request = <T>(options: RequestOptions) => Promise<T>;
+export type HttpCallOptions = Omit<HttpRequestOptions, "url" | "method" | "body">;
+export type HttpRequest = <T>(options: HttpRequestOptions) => Promise<T>;
 
 export interface BookstoreServiceClient {
-  getShelf(request: bookstore_v1_bookstore_pb.GetShelfRequest, options?: CallOptions): Promise<bookstore_v1_types_pb.Shelf>;
-  listBooks(request: bookstore_v1_bookstore_pb.ListBooksRequest, options?: CallOptions): Promise<bookstore_v1_bookstore_pb.ListBooksResponse>;
-  getBook(request: bookstore_v1_bookstore_pb.GetBookRequest, options?: CallOptions): Promise<bookstore_v1_types_pb.Book>;
-  getBookBinding2(request: bookstore_v1_bookstore_pb.GetBookRequest, options?: CallOptions): Promise<bookstore_v1_types_pb.Book>;
+  getShelf(request: GetShelfRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Shelf>;
+  listBooks(request: ListBooksRequest, options?: HttpCallOptions): Promise<ListBooksResponse>;
+  getBook(request: GetBookRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Book>;
+  getBookBinding2(request: GetBookRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Book>;
   // ...
 }
 
-export function createBookstoreServiceClient(send: Request): BookstoreServiceClient {
+export function createBookstoreServiceClient(send: HttpRequest): BookstoreServiceClient {
   return {
     async getShelf(request, options) {
       if (request.shelf == null) {
         throw new Error("missing required path parameter: shelf");
       }
-      return send<bookstore_v1_types_pb.Shelf>({
+      return send<bookstore_v1_types_pb_gw.Shelf>({
         ...options,
         url: `/v1/shelves/${encodeURIComponent(String(request.shelf))}`,
         method: "GET",
@@ -108,7 +114,11 @@ export function createBookstoreServiceClient(send: Request): BookstoreServiceCli
 }
 ```
 
-`Request` is just a function type. `transport.ts` implements it with `fetch`:
+A type from the same proto is named directly (`GetShelfRequest`); a type from
+another proto keeps its namespace import (`bookstore_v1_types_pb_gw.Shelf`).
+
+`HttpRequest` is just a function type. `transport.ts` implements it with
+`fetch`:
 
 ```ts
 const send = createFetchClient({ baseUrl: "https://api.example.com" });
@@ -117,10 +127,10 @@ const bookstore = createBookstoreServiceClient(send);
 const book = await bookstore.getBook({ shelf: "shelves/1", bookId: "42" });
 ```
 
-The same `Request` can be wrapped with auth, retries, logging or a test double
-without regenerating anything; `usage.ts` wraps it with a bearer token. The
-generated client file declares the three fixed types itself, so there is no
-shared runtime module and no import to keep in sync.
+The same `HttpRequest` can be wrapped with auth, retries, logging or a test
+double without regenerating anything; `usage.ts` wraps it with a bearer token.
+The generated file declares the three fixed types itself, so there is no shared
+runtime module and no import to keep in sync.
 
 ## Notes
 
@@ -130,5 +140,5 @@ shared runtime module and no import to keep in sync.
 - Only `null`/`undefined` are omitted from the query string, so `0`, `false`
   and `""` still reach the server.
 - `int64` is a string by default (`long_type=string`), matching protojson.
-- Streaming is skipped in v1. The client file lists every skipped RPC with the
-  reason, so an omission is visible rather than silent.
+- Streaming is skipped in v1. The generated file lists every skipped RPC with
+  the reason, so an omission is visible rather than silent.

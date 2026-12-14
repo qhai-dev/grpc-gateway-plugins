@@ -1,0 +1,90 @@
+package data
+
+import (
+	"google.golang.org/protobuf/compiler/protogen"
+
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/httprule"
+)
+
+// Service is one proto service.
+type Service struct {
+	Name    string
+	Comment string
+	Methods []*Method
+
+	// ClientName is the generated interface name, e.g. UserServiceClient.
+	ClientName string
+	// FactoryName is the generated factory, e.g. createUserServiceClient.
+	FactoryName string
+
+	Proto *protogen.Service
+}
+
+// Method is one RPC.
+type Method struct {
+	Name    string
+	Comment string
+	// ClientName is the primary generated method name, e.g. getUser.
+	ClientName string
+
+	Input  *Message
+	Output *Message
+
+	Streaming bool
+
+	// Bindings holds every HTTP binding that will be generated. It is empty when
+	// SkipReason is set.
+	Bindings []*Binding
+
+	// SkipReason is non-empty when the method is intentionally not generated.
+	SkipReason string
+
+	Proto *protogen.Method
+}
+
+// Binding is one HTTP binding of a method.
+type Binding struct {
+	HTTPMethod string
+	Template   *httprule.Template
+	// Body is the request field sent as the HTTP body. Empty means no body.
+	Body httprule.FieldPath
+	// BodyAll is true for body: "*".
+	BodyAll bool
+	// BodyAccess is the resolved access chain for a non-root body.
+	BodyAccess *Access
+	// ResponseBody is the response field the gateway writes as the body.
+	ResponseBody httprule.FieldPath
+	// ResponseBodyAccess is its resolved access chain from the response message.
+	ResponseBodyAccess *Access
+	// PathVariables are the resolved template variables, in path order.
+	PathVariables []*PathVariable
+	QueryFields   []*QueryField
+	IsPrimary     bool
+	// ClientName is the generated method name for this binding.
+	ClientName string
+}
+
+// PathVariable is one path template variable with its access chain resolved.
+type PathVariable struct {
+	FieldPath httprule.FieldPath
+	Access    *Access
+	// MultiSeg reports whether the value spans several URL segments, in which
+	// case it must be encoded segment by segment.
+	MultiSeg bool
+	// Literal is the fixed text of a variable whose sub-template has no wildcard,
+	// e.g. {name=shippers}. Empty for an ordinary variable, whose value comes from
+	// the request.
+	Literal string
+}
+
+// QueryField is one leaf field collected for query parameter encoding.
+type QueryField struct {
+	Path   httprule.FieldPath
+	Access *Access
+	// Key is the query parameter name, in the emitted field names.
+	Key string
+	// Leaf is the resolved type of the leaf field.
+	Leaf       *Type
+	IsRepeated bool
+	IsMap      bool
+}

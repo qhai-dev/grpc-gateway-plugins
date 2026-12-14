@@ -1,4 +1,11 @@
 {
   "private": true,
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "generate": "bash generate.sh",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "5.7.3"
+  }
 }
