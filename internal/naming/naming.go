@@ -1,0 +1,26 @@
+package naming
+
+import "strings"
+
+// FieldName returns the property name emitted for a proto field.
+//
+// protojson accepts both names on input, but the response side depends on the
+// gateway marshaler, so use_proto_names must match the gateway's configuration.
+func (o *Options) FieldName(jsonName, protoName string) string {
+	if o.UseProtoNames {
+		return protoName
+	}
+	return jsonName
+}
+
+// TypeName builds the TypeScript name for a message or enum, folding nesting
+// into the name protoc-gen-go style: Outer_Inner.
+func (o *Options) TypeName(parts []string) string {
+	return strings.Join(parts, o.NestedNameSeparator)
+}
+
+// FactoryName is the exported factory for a service:
+// UserService -> createUserService.
+func FactoryName(serviceName string) string {
+	return "create" + serviceName
+}

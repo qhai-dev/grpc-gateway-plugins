@@ -2,7 +2,7 @@
 // @grpc-gateway-typescript-contract: v2
 // source: bookstore/v1/types.proto
 
-import type * as common_v1_money_pb_gw from "../../common/v1/money.pb.gw.js";
+import type * as money from "../../common/v1/money.pb.gw.js";
 
 /**
  * Genre classifies a book.
@@ -36,7 +36,7 @@ export type Book =
     title?: string;
     author?: Author;
     isbn?: string;
-    price?: common_v1_money_pb_gw.Money;
+    price?: money.Money;
     genre?: Genre;
     tags?: string[];
     attributes?: Record<string, string>;
@@ -52,7 +52,7 @@ export type Book =
     title?: string;
     author?: Author;
     isbn?: string;
-    price?: common_v1_money_pb_gw.Money;
+    price?: money.Money;
     genre?: Genre;
     tags?: string[];
     attributes?: Record<string, string>;
@@ -68,7 +68,7 @@ export type Book =
     title?: string;
     author?: Author;
     isbn?: string;
-    price?: common_v1_money_pb_gw.Money;
+    price?: money.Money;
     genre?: Genre;
     tags?: string[];
     attributes?: Record<string, string>;

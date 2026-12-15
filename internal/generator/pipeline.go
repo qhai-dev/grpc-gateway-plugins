@@ -8,8 +8,8 @@ import (
 
 	"google.golang.org/protobuf/compiler/protogen"
 
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/contract"
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/data"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/model"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/naming"
 )
 
 const pluginName = "protoc-gen-grpc-gateway-typescript"
@@ -33,12 +33,12 @@ func goImportPath() protogen.GoImportPath {
 // With empty_files=skip, protos that declare no messages, enums or services
 // produce no output at all; the default emit keeps a header-only file so Bazel
 // can declare outputs ahead of time.
-func GenerateAll(p *protogen.Plugin, c *contract.Options, opts *Options) error {
+func GenerateAll(p *protogen.Plugin, c *naming.Options, opts *Options) error {
 	if err := opts.Validate(); err != nil {
 		return err
 	}
 
-	model, err := data.NewBuilder(c, opts.BuildOptions()).Build(p)
+	resolved, err := model.NewBuilder(c, opts.BuildOptions()).Build(p)
 	if err != nil {
 		return err
 	}
@@ -52,7 +52,7 @@ func GenerateAll(p *protogen.Plugin, c *contract.Options, opts *Options) error {
 	emitted := map[string]bool{}
 	emit := func(name, content string) error {
 		if emitted[name] {
-			return fmt.Errorf("output file %q would be written twice; change output_suffix", name)
+			return fmt.Errorf("output file %q would be written twice", name)
 		}
 		emitted[name] = true
 		out := p.NewGeneratedFile(name, goImportPath())
@@ -60,7 +60,7 @@ func GenerateAll(p *protogen.Plugin, c *contract.Options, opts *Options) error {
 		return err
 	}
 
-	for _, f := range model.Files {
+	for _, f := range resolved.Files {
 		if c.EmptyFiles == "skip" && f.IsEmpty() {
 			continue
 		}
@@ -134,7 +134,7 @@ func reservedNames(render *Renderer, client *ClientGenerator, body string) map[s
 // fixed helper of the same name. The helper names cannot move, and a duplicate
 // declaration is a TypeScript compile error, so the proto has to rename its
 // declaration instead of silently producing a broken file.
-func checkReservedNames(f *data.File, reserved map[string]bool, opts *Options) error {
+func checkReservedNames(f *model.File, reserved map[string]bool, opts *Options) error {
 	if len(reserved) == 0 {
 		return nil
 	}
@@ -147,7 +147,7 @@ func checkReservedNames(f *data.File, reserved map[string]bool, opts *Options) e
 		declared[e.TSName] = true
 	}
 	for _, svc := range f.Services {
-		declared[svc.ClientName] = true
+		declared[svc.Name] = true
 		declared[svc.FactoryName] = true
 		if opts.ClientStyle == "functions" {
 			for _, m := range svc.Methods {

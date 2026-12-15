@@ -5,18 +5,18 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/contract"
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/data"
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/ts"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/codegen"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/model"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/naming"
 )
 
 // TypesGenerator renders the message and enum declarations of one proto file
 // into the file that will also carry its HTTP client.
 type TypesGenerator struct {
-	contract *contract.Options
+	contract *naming.Options
 	opts     *Options
 
-	file   *ts.File
+	file   *codegen.File
 	render *Renderer
 	// local maps every type declared in this file to its TypeScript name, so a
 	// field can reference a type declared later without an import.
@@ -24,7 +24,7 @@ type TypesGenerator struct {
 }
 
 // NewTypesGenerator starts a types generator.
-func NewTypesGenerator(c *contract.Options, opts *Options) *TypesGenerator {
+func NewTypesGenerator(c *naming.Options, opts *Options) *TypesGenerator {
 	return &TypesGenerator{contract: c, opts: opts}
 }
 
@@ -32,8 +32,8 @@ func NewTypesGenerator(c *contract.Options, opts *Options) *TypesGenerator {
 // plus the renderer bound to it. The client generator reuses both, so a service
 // signature references a sibling type by its local name and imports stay in one
 // place.
-func (g *TypesGenerator) Generate(f *data.File) (*ts.File, *Renderer) {
-	g.file = ts.NewFile(contract.Header(pluginName, f.ProtoPath))
+func (g *TypesGenerator) Generate(f *model.File) (*codegen.File, *Renderer) {
+	g.file = codegen.NewFile(naming.Header(pluginName, f.ProtoPath))
 	g.local = map[protoreflect.FullName]string{}
 
 	for _, m := range allMessages(f.Messages) {
@@ -64,7 +64,7 @@ func (g *TypesGenerator) Generate(f *data.File) (*ts.File, *Renderer) {
 }
 
 // writeEnum emits one enum declaration.
-func (g *TypesGenerator) writeEnum(e *data.Enum) {
+func (g *TypesGenerator) writeEnum(e *model.Enum) {
 	g.comment(e.Comment, g.file.Depth())
 
 	switch g.opts.EnumStyle {
@@ -106,7 +106,7 @@ func (g *TypesGenerator) writeEnum(e *data.Enum) {
 
 // writeMessage emits one message declaration, then its nested enums and
 // messages in declaration order.
-func (g *TypesGenerator) writeMessage(m *data.Message) {
+func (g *TypesGenerator) writeMessage(m *model.Message) {
 	g.comment(m.Comment, g.file.Depth())
 
 	if g.opts.OneofStyle == "union" && len(m.Oneofs) > 0 {
@@ -126,7 +126,7 @@ func (g *TypesGenerator) writeMessage(m *data.Message) {
 }
 
 // writeFlatObject emits the plain object form: every field optional.
-func (g *TypesGenerator) writeFlatObject(m *data.Message) {
+func (g *TypesGenerator) writeFlatObject(m *model.Message) {
 	if len(m.Fields) == 0 {
 		// An empty message is `{}` on the wire, which leaves no members to name.
 		g.file.P("export type %s = Record<string, never>;", m.TSName)
@@ -136,7 +136,7 @@ func (g *TypesGenerator) writeFlatObject(m *data.Message) {
 	g.file.Indent(func() {
 		for _, f := range m.Fields {
 			g.comment(f.Comment, g.file.Depth())
-			g.file.P("%s?: %s;", ts.Property(f.Name), g.fieldType(f))
+			g.file.P("%s?: %s;", codegen.Property(f.Name), g.fieldType(f))
 		}
 	})
 	g.file.P("};")
@@ -155,7 +155,7 @@ func (g *TypesGenerator) writeFlatObject(m *data.Message) {
 // allows a member of one group to be set while another group stays unset, and the
 // product can express neither that combination nor a single group's all-unset arm.
 // Each group therefore contributes its own union, and the groups are intersected.
-func (g *TypesGenerator) writeOneofUnion(m *data.Message) {
+func (g *TypesGenerator) writeOneofUnion(m *model.Message) {
 	plain, groups := splitOneofs(m)
 	if len(groups) == 0 {
 		// Every oneof has at most one member, where "set" and "unset" are already
@@ -173,7 +173,7 @@ func (g *TypesGenerator) writeOneofUnion(m *data.Message) {
 // splitOneofs separates fields that are plain optional properties from oneofs with
 // a real choice. A single-member oneof has no combination to enforce, so its member
 // is emitted as a plain optional property.
-func splitOneofs(m *data.Message) (plain []*data.Field, groups []*data.Oneof) {
+func splitOneofs(m *model.Message) (plain []*model.Field, groups []*model.Oneof) {
 	for _, f := range m.Fields {
 		if f.Oneof == nil || len(f.Oneof.Fields) == 1 {
 			plain = append(plain, f)
@@ -189,11 +189,11 @@ func splitOneofs(m *data.Message) (plain []*data.Field, groups []*data.Oneof) {
 
 // writeSingleOneofUnion emits the one-group form, which is linear in the number of
 // members and leaves the documented output for the common case unchanged.
-func (g *TypesGenerator) writeSingleOneofUnion(name string, plain, members []*data.Field) {
+func (g *TypesGenerator) writeSingleOneofUnion(name string, plain, members []*model.Field) {
 	g.file.P("export type %s =", name)
 	g.file.Indent(func() {
 		for _, f := range members {
-			g.writeArm(plain, members, []*data.Field{f}, "")
+			g.writeArm(plain, members, []*model.Field{f}, "")
 		}
 		// The all-unset arm: every oneof member is absent. This is the shape of a
 		// message whose oneof was never set, which proto3 permits.
@@ -205,13 +205,13 @@ func (g *TypesGenerator) writeSingleOneofUnion(name string, plain, members []*da
 // plain fields. Each group stays independent, so `{ a1 }`, `{ b2 }` and `{}` are
 // all valid while two members of the same group remain mutually exclusive. The
 // output grows with the number of members, not their product.
-func (g *TypesGenerator) writeIntersectionUnion(name string, plain []*data.Field, groups []*data.Oneof) {
+func (g *TypesGenerator) writeIntersectionUnion(name string, plain []*model.Field, groups []*model.Oneof) {
 	prefix := "export type " + name + " = "
 	if len(plain) > 0 {
 		g.file.P("%s{", prefix)
 		g.file.Indent(func() {
 			for _, f := range plain {
-				g.file.P("%s?: %s;", ts.Property(f.Name), g.fieldType(f))
+				g.file.P("%s?: %s;", codegen.Property(f.Name), g.fieldType(f))
 			}
 		})
 	}
@@ -226,7 +226,7 @@ func (g *TypesGenerator) writeIntersectionUnion(name string, plain []*data.Field
 		}
 		g.file.Indent(func() {
 			for _, f := range o.Fields {
-				g.writeArm(nil, o.Fields, []*data.Field{f}, "")
+				g.writeArm(nil, o.Fields, []*model.Field{f}, "")
 			}
 			g.writeArm(nil, o.Fields, nil, "")
 		})
@@ -236,7 +236,7 @@ func (g *TypesGenerator) writeIntersectionUnion(name string, plain []*data.Field
 
 // writeArm emits one alternative of a oneof union. Passing an empty set produces the
 // arm in which no oneof member is set, which proto3 permits.
-func (g *TypesGenerator) writeArm(plain, members, set []*data.Field, terminator string) {
+func (g *TypesGenerator) writeArm(plain, members, set []*model.Field, terminator string) {
 	chosen := make(map[string]bool, len(set))
 	for _, f := range set {
 		chosen[f.Name] = true
@@ -245,16 +245,16 @@ func (g *TypesGenerator) writeArm(plain, members, set []*data.Field, terminator 
 	g.file.P("| {")
 	g.file.Indent(func() {
 		for _, f := range plain {
-			g.file.P("%s?: %s;", ts.Property(f.Name), g.fieldType(f))
+			g.file.P("%s?: %s;", codegen.Property(f.Name), g.fieldType(f))
 		}
 		for _, f := range set {
-			g.file.P("%s: %s;", ts.Property(f.Name), g.fieldType(f))
+			g.file.P("%s: %s;", codegen.Property(f.Name), g.fieldType(f))
 		}
 		for _, f := range members {
 			if chosen[f.Name] {
 				continue
 			}
-			g.file.P("%s?: never;", ts.Property(f.Name))
+			g.file.P("%s?: never;", codegen.Property(f.Name))
 		}
 	})
 	if terminator == "" {
@@ -265,8 +265,8 @@ func (g *TypesGenerator) writeArm(plain, members, set []*data.Field, terminator 
 }
 
 // fieldType renders a field's TypeScript type.
-func (g *TypesGenerator) fieldType(f *data.Field) string {
-	return g.render.Type(f.Type, f.Cardinality == data.Repeated)
+func (g *TypesGenerator) fieldType(f *model.Field) string {
+	return g.render.Type(f.Type, f.Cardinality == model.Repeated)
 }
 
 // comment writes a JSDoc block at the current indent level.
@@ -274,7 +274,7 @@ func (g *TypesGenerator) comment(text string, depth int) {
 	if !g.opts.EmitComment {
 		return
 	}
-	doc := ts.JSDoc(text, strings.Repeat("  ", depth))
+	doc := codegen.JSDoc(text, strings.Repeat("  ", depth))
 	if doc == "" {
 		return
 	}
@@ -284,10 +284,10 @@ func (g *TypesGenerator) comment(text string, depth int) {
 
 // allMessages lists every message of a file, nested ones included, in
 // declaration order.
-func allMessages(msgs []*data.Message) []*data.Message {
-	var out []*data.Message
-	var walk func([]*data.Message)
-	walk = func(list []*data.Message) {
+func allMessages(msgs []*model.Message) []*model.Message {
+	var out []*model.Message
+	var walk func([]*model.Message)
+	walk = func(list []*model.Message) {
 		for _, m := range list {
 			out = append(out, m)
 			walk(m.Messages)
@@ -298,10 +298,10 @@ func allMessages(msgs []*data.Message) []*data.Message {
 }
 
 // allEnums lists every enum of a file, nested ones included.
-func allEnums(f *data.File) []*data.Enum {
-	out := append([]*data.Enum{}, f.Enums...)
-	var walk func([]*data.Message)
-	walk = func(msgs []*data.Message) {
+func allEnums(f *model.File) []*model.Enum {
+	out := append([]*model.Enum{}, f.Enums...)
+	var walk func([]*model.Message)
+	walk = func(msgs []*model.Message) {
 		for _, m := range msgs {
 			out = append(out, m.Enums...)
 			walk(m.Messages)

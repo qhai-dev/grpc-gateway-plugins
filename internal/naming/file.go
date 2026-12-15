@@ -1,4 +1,4 @@
-package contract
+package naming
 
 import (
 	"fmt"
@@ -7,16 +7,22 @@ import (
 )
 
 // FileBase returns the proto path with the .proto suffix removed. This is the
-// single anchor for every output path and import path in the contract.
+// single anchor for every output path and import path in the naming.
 //
 //	user/v1/user.proto -> user/v1/user
 func FileBase(protoPath string) string {
 	return strings.TrimSuffix(protoPath, ".proto")
 }
 
+// OutputSuffix is the fixed suffix of every generated file. It mirrors
+// protoc-gen-grpc-gateway's .pb.gw.go: a proto maps to user/v1/user.pb.gw.ts,
+// which holds the messages and the HTTP client for the grpc-gateway routes
+// declared in that proto.
+const OutputSuffix = ".pb.gw.ts"
+
 // OutputFile returns the generated file path for a proto path.
 func (o *Options) OutputFile(protoPath string) string {
-	return FileBase(protoPath) + o.OutputSuffix
+	return FileBase(protoPath) + OutputSuffix
 }
 
 // ImportPath returns the module specifier and namespace alias used to import
@@ -29,7 +35,7 @@ func (o *Options) ImportPath(sourceProto, targetProto string) (spec, alias strin
 	if o.SkipProto(targetProto) {
 		return "", "", false
 	}
-	alias = ImportAlias(targetProto, o.OutputSuffix)
+	alias = ImportAlias(targetProto)
 	if module, mapped := o.ModuleMap[targetProto]; mapped {
 		// Package specifiers never get the relative import extension.
 		return module, alias, true
@@ -87,16 +93,15 @@ func splitDir(dir string) []string {
 	return strings.Split(dir, "/")
 }
 
-// ImportAlias derives the namespace import alias for a proto file. Aliases are
-// deterministic and never collide between files that share a base name in
-// different directories, because the whole path is folded into one identifier.
-//
-//	user/v1/address.proto (+ .pb.gw.ts) -> user_v1_address_pb_gw
-func ImportAlias(protoPath, suffix string) string {
-	name := FileBase(protoPath) + strings.TrimSuffix(suffix, path.Ext(suffix))
+// ImportAlias derives the namespace import alias from the target proto's base
+// name: user/v1/address.proto -> address. Files sharing a base name are
+// disambiguated by codegen.File.AddNamespaceImport when they are both imported into
+// the same output file.
+func ImportAlias(protoPath string) string {
+	base := strings.TrimSuffix(path.Base(protoPath), ".proto")
 
 	var b strings.Builder
-	for _, r := range name {
+	for _, r := range base {
 		switch {
 		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
 			b.WriteRune(r)
@@ -108,7 +113,25 @@ func ImportAlias(protoPath, suffix string) string {
 	if alias == "" || (alias[0] >= '0' && alias[0] <= '9') {
 		alias = "_" + alias
 	}
+	if reservedAliases[alias] {
+		alias += "_"
+	}
 	return alias
+}
+
+// reservedAliases cannot be used as an import namespace identifier.
+var reservedAliases = map[string]bool{
+	"await": true, "break": true, "case": true, "catch": true, "class": true,
+	"const": true, "continue": true, "debugger": true, "default": true,
+	"delete": true, "do": true, "else": true, "enum": true, "export": true,
+	"extends": true, "false": true, "finally": true, "for": true,
+	"function": true, "if": true, "implements": true, "import": true,
+	"in": true, "instanceof": true, "interface": true, "let": true,
+	"new": true, "null": true, "package": true, "private": true,
+	"protected": true, "public": true, "return": true, "static": true,
+	"super": true, "switch": true, "this": true, "throw": true,
+	"true": true, "try": true, "typeof": true, "var": true, "void": true,
+	"while": true, "with": true, "yield": true,
 }
 
 // SkipProto reports whether a proto file is deliberately outside the generated

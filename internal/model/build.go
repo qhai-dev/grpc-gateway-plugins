@@ -1,4 +1,4 @@
-package data
+package model
 
 import (
 	"fmt"
@@ -7,8 +7,8 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/contract"
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/httprule"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/naming"
 )
 
 // BuildOptions tunes model construction for the client generator.
@@ -27,7 +27,7 @@ type BuildOptions struct {
 
 // Builder resolves protogen descriptors into a Model.
 type Builder struct {
-	contract *contract.Options
+	contract *naming.Options
 	opts     BuildOptions
 	model    *Model
 
@@ -42,7 +42,7 @@ type Builder struct {
 }
 
 // NewBuilder starts a builder.
-func NewBuilder(c *contract.Options, opts BuildOptions) *Builder {
+func NewBuilder(c *naming.Options, opts BuildOptions) *Builder {
 	return &Builder{
 		contract:  c,
 		opts:      opts,
@@ -74,7 +74,7 @@ func (b *Builder) Build(gen *protogen.Plugin) (*Model, error) {
 			Proto:      f,
 			ProtoPath:  f.Desc.Path(),
 			Package:    string(f.Desc.Package()),
-			OutputBase: contract.FileBase(f.Desc.Path()),
+			OutputBase: naming.FileBase(f.Desc.Path()),
 		}
 		files[f.Desc.Path()] = file
 		if f.Generate && !b.contract.SkipProto(f.Desc.Path()) {
@@ -303,10 +303,11 @@ func (b *Builder) resolveServices(file *File) error {
 		svc := &Service{
 			Name:        string(ps.Desc.Name()),
 			Comment:     string(ps.Comments.Leading),
-			ClientName:  contract.ClientName(string(ps.Desc.Name())),
-			FactoryName: contract.FactoryName(string(ps.Desc.Name())),
+			FactoryName: naming.FactoryName(string(ps.Desc.Name())),
 			Proto:       ps,
 		}
+		b.reserve(file, svc.Name, ps.Desc.FullName())
+		b.reserve(file, svc.FactoryName, ps.Desc.FullName())
 		for _, pm := range ps.Methods {
 			m, err := b.buildMethod(pm, used)
 			if err != nil {
@@ -329,7 +330,7 @@ func (b *Builder) buildMethod(pm *protogen.Method, used map[string]int) (*Method
 		Proto:     pm,
 	}
 
-	base := contract.LowerCamel(string(pm.Desc.Name()))
+	base := string(pm.Desc.Name())
 
 	if m.Streaming {
 		if b.opts.Streaming == "error" {

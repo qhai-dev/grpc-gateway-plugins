@@ -1,4 +1,4 @@
-package data
+package model
 
 import (
 	"google.golang.org/protobuf/compiler/protogen"
@@ -12,9 +12,7 @@ type Service struct {
 	Comment string
 	Methods []*Method
 
-	// ClientName is the generated interface name, e.g. UserServiceClient.
-	ClientName string
-	// FactoryName is the generated factory, e.g. createUserServiceClient.
+	// FactoryName is the generated factory, e.g. createUserService.
 	FactoryName string
 
 	Proto *protogen.Service

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/contract"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/naming"
 )
 
 // OptionSetter is implemented by each plugin's own options struct.
@@ -22,13 +22,13 @@ type OptionSetter interface {
 // but rejected (or silently ignored) in production would otherwise be
 // invisible.
 type paramSet struct {
-	contract *contract.Options
+	contract *naming.Options
 	plugin   OptionSetter
 	seen     map[string]bool
 }
 
 // newParamSet binds contract and plugin parameters together.
-func newParamSet(c *contract.Options, plugin OptionSetter) *paramSet {
+func newParamSet(c *naming.Options, plugin OptionSetter) *paramSet {
 	return &paramSet{contract: c, plugin: plugin, seen: map[string]bool{}}
 }
 
@@ -47,7 +47,7 @@ func (p *paramSet) Set(name, value string) error {
 	}
 
 	handled, err := p.contract.Set(name, value)
-	if err != nil && !errors.Is(err, contract.ErrUnknownParam) {
+	if err != nil && !errors.Is(err, naming.ErrUnknownParam) {
 		return err
 	}
 	if !handled {

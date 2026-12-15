@@ -41,13 +41,13 @@ func TestSamePackageMultipleFiles(t *testing.T) {
 	if !ok {
 		t.Fatalf("missing dual/v1/b.pb.gw.ts, got %v", keys(out))
 	}
-	if want := `import type * as dual_v1_a_pb_gw from "./a.pb.gw.js";`; !strings.Contains(bType, want) {
+	if want := `import type * as a from "./a.pb.gw.js";`; !strings.Contains(bType, want) {
 		t.Errorf("b.pb.gw.ts must import the sibling file of the same package\nwant %q in:\n%s", want, bType)
 	}
 	if strings.Contains(bType, `from "./b.pb`) {
 		t.Errorf("b.pb.gw.ts must not import itself:\n%s", bType)
 	}
-	if !strings.Contains(bType, "a?: dual_v1_a_pb_gw.A;") {
+	if !strings.Contains(bType, "a?: a.A;") {
 		t.Errorf("cross-file reference must use the sibling namespace:\n%s", bType)
 	}
 
@@ -64,7 +64,7 @@ func TestModuleMapParameterIsHonoured(t *testing.T) {
 	out := generateFromRequest(t, twoFileRequest(t), "import_extension=.js,Mdual/v1/a.proto=@acme/dual")
 
 	bType := out["dual/v1/b.pb.gw.ts"]
-	if want := `import type * as dual_v1_a_pb_gw from "@acme/dual";`; !strings.Contains(bType, want) {
+	if want := `import type * as a from "@acme/dual";`; !strings.Contains(bType, want) {
 		t.Errorf("M mapping must replace the relative import\nwant %q in:\n%s", want, bType)
 	}
 	if strings.Contains(bType, "a.pb.gw.js") {

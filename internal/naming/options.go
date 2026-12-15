@@ -1,6 +1,6 @@
-// Package contract holds the generation contract for the TypeScript plugin: file
+// Package naming holds the naming and output rules for the TypeScript plugin: file
 // naming, import paths, field naming and the parameters that shape them.
-package contract
+package naming
 
 import (
 	"errors"
@@ -18,7 +18,6 @@ var ErrUnknownParam = errors.New("unknown parameter")
 // Options are the contract parameters. They control the name and import
 // specifiers of the generated file.
 type Options struct {
-	OutputSuffix        string
 	ImportExtension     string
 	UseProtoNames       bool
 	EmptyFiles          string
@@ -28,13 +27,8 @@ type Options struct {
 }
 
 // DefaultOptions returns the documented defaults.
-//
-// The suffix mirrors protoc-gen-grpc-gateway's .pb.gw.go: a proto maps to
-// user/v1/user.pb.gw.ts, which holds the messages and the HTTP client for the
-// grpc-gateway routes declared in that proto.
 func DefaultOptions() *Options {
 	return &Options{
-		OutputSuffix:        ".pb.gw.ts",
 		EmptyFiles:          "emit",
 		LongType:            "string",
 		NestedNameSeparator: "_",
@@ -46,8 +40,6 @@ func DefaultOptions() *Options {
 // parameter belongs to the contract layer.
 func (o *Options) Set(name, value string) (bool, error) {
 	switch name {
-	case "output_suffix":
-		o.OutputSuffix = value
 	case "import_extension":
 		o.ImportExtension = value
 	case "use_proto_names":
@@ -82,12 +74,6 @@ func (o *Options) Set(name, value string) (bool, error) {
 
 // Validate rejects parameter combinations that would silently break imports.
 func (o *Options) Validate() error {
-	if o.OutputSuffix == "" {
-		return errors.New("output_suffix must not be empty")
-	}
-	if strings.ContainsAny(o.OutputSuffix, `/\`) {
-		return fmt.Errorf("output_suffix %q must not contain a path separator", o.OutputSuffix)
-	}
 	if o.ImportExtension != "" && !strings.HasPrefix(o.ImportExtension, ".") {
 		return fmt.Errorf("import_extension %q must start with %q", o.ImportExtension, ".")
 	}

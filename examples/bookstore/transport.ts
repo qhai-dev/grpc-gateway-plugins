@@ -1,6 +1,7 @@
 // A hand-written transport for the generated clients. The generator inlines the
 // same HttpRequest/HttpRequestOptions shapes in every .pb.gw.ts, so this file only
-// needs to be structurally compatible; it does not import anything from gen/.
+// needs to be structurally compatible; it does not import anything from the
+// generated files.
 export interface HttpRequestOptions {
   url: string;
   method: string;

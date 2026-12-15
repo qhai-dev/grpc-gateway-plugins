@@ -19,9 +19,7 @@ service ShelfAdminService {
 
   // DeleteShelf returns google.protobuf.Empty, inlined as Record<string, never>.
   rpc DeleteShelf(DeleteShelfRequest) returns (google.protobuf.Empty) {
-    option (google.api.http) = {
-      delete: "/v1/shelves/{shelf}"
-    };
+    option (google.api.http) = {delete: "/v1/shelves/{shelf}"};
   }
 
   // ImportBooks is client streaming. v1 skips it and leaves a comment.

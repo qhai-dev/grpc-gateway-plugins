@@ -2,7 +2,7 @@
 // @grpc-gateway-typescript-contract: v2
 // source: bookstore/v1/admin.proto
 
-import type * as bookstore_v1_types_pb_gw from "./types.pb.gw.js";
+import type * as types from "./types.pb.gw.js";
 
 /**
  * DeleteShelfRequest identifies the shelf to delete.
@@ -21,7 +21,7 @@ export type ImportBooksRequest = {
   /**
    * book is one book from the client stream.
    */
-  book?: bookstore_v1_types_pb_gw.Book;
+  book?: types.Book;
 };
 
 /**
@@ -57,24 +57,24 @@ export type HttpRequest = <T>(options: HttpRequestOptions) => Promise<T>;
  * ShelfAdminService manages shelves. It lives in its own file, so it gets its
  * own .pb.gw.ts and its own factory.
  */
-export interface ShelfAdminServiceClient {
+export interface ShelfAdminService {
   /**
    * CreateShelf sends the whole Shelf as the body.
    */
-  createShelf(request: bookstore_v1_types_pb_gw.Shelf, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Shelf>;
+  CreateShelf(request: types.Shelf, options?: HttpCallOptions): Promise<types.Shelf>;
   /**
    * DeleteShelf returns google.protobuf.Empty, inlined as Record<string, never>.
    */
-  deleteShelf(request: DeleteShelfRequest, options?: HttpCallOptions): Promise<Record<string, never>>;
+  DeleteShelf(request: DeleteShelfRequest, options?: HttpCallOptions): Promise<Record<string, never>>;
 }
 
-export function createShelfAdminServiceClient(send: HttpRequest): ShelfAdminServiceClient {
+export function createShelfAdminService(send: HttpRequest): ShelfAdminService {
   return {
     /**
      * CreateShelf sends the whole Shelf as the body.
      */
-    async createShelf(request: bookstore_v1_types_pb_gw.Shelf, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Shelf> {
-      return send<bookstore_v1_types_pb_gw.Shelf>({
+    async CreateShelf(request: types.Shelf, options?: HttpCallOptions): Promise<types.Shelf> {
+      return send<types.Shelf>({
         ...options,
         url: `/v1/shelves`,
         method: "POST",
@@ -84,7 +84,7 @@ export function createShelfAdminServiceClient(send: HttpRequest): ShelfAdminServ
     /**
      * DeleteShelf returns google.protobuf.Empty, inlined as Record<string, never>.
      */
-    async deleteShelf(request: DeleteShelfRequest, options?: HttpCallOptions): Promise<Record<string, never>> {
+    async DeleteShelf(request: DeleteShelfRequest, options?: HttpCallOptions): Promise<Record<string, never>> {
       if (request.shelf == null) {
         throw new Error("missing required path parameter: shelf");
       }

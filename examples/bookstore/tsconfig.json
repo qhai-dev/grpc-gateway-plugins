@@ -9,7 +9,7 @@
     "target": "ES2022",
     "lib": ["ES2022", "DOM"],
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
   },
   "include": ["**/*.ts"]
 }

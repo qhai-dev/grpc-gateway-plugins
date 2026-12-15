@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/data"
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/ts"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/codegen"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/model"
 )
 
 // ClientGenerator renders the HTTP client declarations of one proto file.
@@ -21,7 +21,7 @@ type ClientGenerator struct {
 	// body accumulates the service declarations. It is a separate file from the
 	// output so the transport preamble can be written ahead of them once the
 	// renderer knows which helpers the services need.
-	body   *ts.File
+	body   *codegen.File
 	render *Renderer
 
 	// needsEncodePathSegments is set when a multi-segment path variable is emitted.
@@ -40,11 +40,11 @@ func NewClient(opts *Options) *ClientGenerator {
 // to the output file, so type references use the local declarations and any
 // cross-file import lands in the same file. It returns "" when the file declares
 // no service.
-func (g *ClientGenerator) Generate(f *data.File, render *Renderer) string {
+func (g *ClientGenerator) Generate(f *model.File, render *Renderer) string {
 	g.needsEncodePathSegments = false
 	g.wroteMethod = false
 
-	g.body = ts.NewFile("")
+	g.body = codegen.NewFile("")
 	g.render = render
 
 	g.writeBody(f)
@@ -56,7 +56,7 @@ func (g *ClientGenerator) Generate(f *data.File, render *Renderer) string {
 }
 
 // WroteMethod reports whether a callable method was emitted, meaning the file
-// needs the transport contract.
+// needs the transport naming.
 func (g *ClientGenerator) WroteMethod() bool { return g.wroteMethod }
 
 // NeedsEncodePathSegments reports whether a multi-segment path variable was
@@ -73,7 +73,7 @@ func (g *ClientGenerator) NeedsEncodePathSegments() bool { return g.needsEncodeP
 // The names are prefixed with Http because a proto message is free to be called
 // Request, RequestOptions or CallOptions; generate refuses to write the file if
 // a declaration would collide (see checkReservedNames).
-func WriteTransportTypes(f *ts.File) {
+func WriteTransportTypes(f *codegen.File) {
 	f.P("/** One HTTP request as the generated clients hand it to the transport. */")
 	f.P("export interface HttpRequestOptions {")
 	f.Indent(func() {
@@ -96,7 +96,7 @@ func WriteTransportTypes(f *ts.File) {
 }
 
 // writeBody renders every service of the file.
-func (g *ClientGenerator) writeBody(f *data.File) {
+func (g *ClientGenerator) writeBody(f *model.File) {
 	wrote := false
 	for _, svc := range f.Services {
 		if wrote {
@@ -122,7 +122,7 @@ const encodePathSegmentsHelper = `const encodePathSegments = (value: unknown): s
     .join("/");`
 
 // writeService renders one service.
-func (g *ClientGenerator) writeService(svc *data.Service) {
+func (g *ClientGenerator) writeService(svc *model.Service) {
 	if g.opts.ClientStyle == "none" {
 		return
 	}
@@ -148,11 +148,11 @@ func (g *ClientGenerator) writeService(svc *data.Service) {
 }
 
 type methodBinding struct {
-	method  *data.Method
-	binding *data.Binding
+	method  *model.Method
+	binding *model.Binding
 }
 
-func generatedBindings(svc *data.Service) []methodBinding {
+func generatedBindings(svc *model.Service) []methodBinding {
 	var out []methodBinding
 	for _, m := range svc.Methods {
 		for _, b := range m.Bindings {
@@ -162,7 +162,7 @@ func generatedBindings(svc *data.Service) []methodBinding {
 	return out
 }
 
-func (g *ClientGenerator) writeSkipComments(svc *data.Service) {
+func (g *ClientGenerator) writeSkipComments(svc *model.Service) {
 	for _, m := range svc.Methods {
 		if m.SkipReason == "" {
 			continue
@@ -174,13 +174,14 @@ func (g *ClientGenerator) writeSkipComments(svc *data.Service) {
 // writeFactoryService renders an interface plus a factory returning an object
 // literal. The factory is the default shape: it keeps the injected transport out
 // of every call site and still produces tree-shakeable methods.
-func (g *ClientGenerator) writeFactoryService(svc *data.Service, methods []methodBinding) {
+func (g *ClientGenerator) writeFactoryService(svc *model.Service, methods []methodBinding) {
 	g.wroteMethod = true
 
+	iface := svc.Name
 	if doc := g.doc(svc.Comment, 0); doc != "" {
 		g.body.PVerbatim(doc)
 	}
-	g.body.P("export interface %s {", svc.ClientName)
+	g.body.P("export interface %s {", iface)
 	g.body.Indent(func() {
 		for _, mb := range methods {
 			if doc := g.doc(mb.method.Comment, g.body.Depth()); doc != "" {
@@ -192,7 +193,7 @@ func (g *ClientGenerator) writeFactoryService(svc *data.Service, methods []metho
 	})
 	g.body.P("}")
 	g.body.P("")
-	g.body.P("export function %s(send: HttpRequest): %s {", svc.FactoryName, svc.ClientName)
+	g.body.P("export function %s(send: HttpRequest): %s {", svc.FactoryName, iface)
 	g.body.Indent(func() {
 		g.body.P("return {")
 		g.body.Indent(func() {
@@ -239,38 +240,38 @@ func (g *ClientGenerator) doc(text string, depth int) string {
 	if !g.opts.EmitComment {
 		return ""
 	}
-	return ts.JSDoc(text, strings.Repeat("  ", depth))
+	return codegen.JSDoc(text, strings.Repeat("  ", depth))
 }
 
 // inputType renders the request message type, inlining a well-known type when the
 // RPC takes one directly.
-func (g *ClientGenerator) inputType(m *data.Method) string {
+func (g *ClientGenerator) inputType(m *model.Method) string {
 	return g.messageType(m.Input)
 }
 
 // outputType renders the response type. response_body makes the gateway marshal
 // only that field, so the HTTP body is the field value, never the wrapper.
-func (g *ClientGenerator) outputType(m *data.Method, b *data.Binding) string {
+func (g *ClientGenerator) outputType(m *model.Method, b *model.Binding) string {
 	if b.ResponseBodyAccess != nil {
 		return g.render.Type(b.ResponseBodyAccess.Type, b.ResponseBodyAccess.Repeated)
 	}
 	return g.messageType(m.Output)
 }
 
-func (g *ClientGenerator) messageType(m *data.Message) string {
+func (g *ClientGenerator) messageType(m *model.Message) string {
 	if m == nil {
 		return "unknown"
 	}
-	return g.render.Base(&data.Type{Kind: data.KindMessage, WKT: m.WKT, Message: m})
+	return g.render.Base(&model.Type{Kind: model.KindMessage, WKT: m.WKT, Message: m})
 }
 
 // writeStatements renders the body of one method.
-func (g *ClientGenerator) writeStatements(b *data.Binding, responseType string) {
+func (g *ClientGenerator) writeStatements(b *model.Binding, responseType string) {
 	// Path variables must be present: a missing one produces a URL such as
 	// `/v1/users/undefined`, which the gateway may route to a handler with a
 	// literal "undefined" id. A variable with a fixed sub-template carries no
 	// request value, so it needs no check.
-	var required []*data.PathVariable
+	var required []*model.PathVariable
 	for _, v := range b.PathVariables {
 		if v.Literal == "" {
 			required = append(required, v)
@@ -283,7 +284,7 @@ func (g *ClientGenerator) writeStatements(b *data.Binding, responseType string) 
 		// Only `== null` is used. A truthiness test would reject 0, false and "",
 		// all of which are legitimate values.
 		g.body.P("if (%s == null) {", v.Access.String())
-		g.body.P("  throw new Error(%s);", data.Quote("missing required path parameter: "+v.FieldPath.String()))
+		g.body.P("  throw new Error(%s);", model.Quote("missing required path parameter: "+v.FieldPath.String()))
 		g.body.P("}")
 	}
 
@@ -312,7 +313,7 @@ func (g *ClientGenerator) writeStatements(b *data.Binding, responseType string) 
 // URLSearchParams is used rather than a transport's `params` option because it
 // applies the encoding the gateway's url.ParseQuery expects, needs no global
 // paramsSerializer, and keeps the generated code readable.
-func (g *ClientGenerator) writeQuery(b *data.Binding) {
+func (g *ClientGenerator) writeQuery(b *model.Binding) {
 	g.body.P("const query = new URLSearchParams();")
 	for _, qf := range b.QueryFields {
 		g.writeQueryField(qf)
@@ -321,7 +322,7 @@ func (g *ClientGenerator) writeQuery(b *data.Binding) {
 }
 
 // writeQueryField emits the append statements for one leaf field.
-func (g *ClientGenerator) writeQueryField(qf *data.QueryField) {
+func (g *ClientGenerator) writeQueryField(qf *model.QueryField) {
 	key := qf.Key
 	access := qf.Access.String()
 
@@ -337,14 +338,14 @@ func (g *ClientGenerator) writeQueryField(qf *data.QueryField) {
 	case qf.IsRepeated:
 		// Repeated values become same-name repeated parameters: ids=1&ids=2.
 		g.body.P("(%s ?? []).forEach((value) => {", access)
-		g.body.P("  query.append(%s, %s(value));", data.Quote(key), queryStringify(qf.Leaf))
+		g.body.P("  query.append(%s, %s(value));", model.Quote(key), queryStringify(qf.Leaf))
 		g.body.P("});")
 
 	default:
 		// Only null and undefined are omitted, so 0, false and "" still reach the
 		// gateway.
 		g.body.P("if (%s != null) {", access)
-		g.body.P("  query.append(%s, %s(%s));", data.Quote(key), queryStringify(qf.Leaf), access)
+		g.body.P("  query.append(%s, %s(%s));", model.Quote(key), queryStringify(qf.Leaf), access)
 		g.body.P("}")
 	}
 }
@@ -353,24 +354,24 @@ func (g *ClientGenerator) writeQueryField(qf *data.QueryField) {
 // objects in TypeScript, and String() would send "[object Object]"; the gateway
 // parses those as JSON. Every other leaf is a scalar or a WKT that protojson
 // represents as a string.
-func queryStringify(t *data.Type) string {
+func queryStringify(t *model.Type) string {
 	if t == nil {
 		return "String"
 	}
-	if t.Kind == data.KindAny ||
-		t.WKT == data.WKTStruct || t.WKT == data.WKTValue || t.WKT == data.WKTListValue {
+	if t.Kind == model.KindAny ||
+		t.WKT == model.WKTStruct || t.WKT == model.WKTValue || t.WKT == model.WKTListValue {
 		return "JSON.stringify"
 	}
 	return "String"
 }
 
 // writeRequest emits the transport call.
-func (g *ClientGenerator) writeRequest(b *data.Binding, responseType string) {
+func (g *ClientGenerator) writeRequest(b *model.Binding, responseType string) {
 	g.body.P("return send<%s>({", responseType)
 	g.body.Indent(func() {
 		g.body.P("...options,")
 		g.body.P("url: %s,", g.urlExpression(b))
-		g.body.P("method: %s,", data.Quote(b.HTTPMethod))
+		g.body.P("method: %s,", model.Quote(b.HTTPMethod))
 		switch {
 		case b.BodyAll:
 			g.body.P("body: request,")
@@ -382,7 +383,7 @@ func (g *ClientGenerator) writeRequest(b *data.Binding, responseType string) {
 }
 
 // urlExpression renders the URL assembly, including query string appending.
-func (g *ClientGenerator) urlExpression(b *data.Binding) string {
+func (g *ClientGenerator) urlExpression(b *model.Binding) string {
 	var literal strings.Builder
 	literal.WriteString("`")
 	if len(b.Template.Segments) == 0 {
@@ -395,7 +396,7 @@ func (g *ClientGenerator) urlExpression(b *data.Binding) string {
 			literal.WriteString(escapeTemplate(seg.Literal))
 			continue
 		}
-		var pv *data.PathVariable
+		var pv *model.PathVariable
 		for _, v := range b.PathVariables {
 			if v.FieldPath.String() == seg.Variable.FieldPath.String() {
 				pv = v

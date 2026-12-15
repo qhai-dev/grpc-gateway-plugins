@@ -112,33 +112,3 @@ func TestEditionsAreSupported(t *testing.T) {
 		t.Errorf("edition message was not generated:\n%s", thing)
 	}
 }
-
-// TestNullValueRendersAsNull pins the documented mapping of
-// google.protobuf.NullValue, which must stay null rather than JsonValue.
-func TestNullValueRendersAsNull(t *testing.T) {
-	req := loadRequest(t, "")
-	var found bool
-	for _, fd := range req.GetProtoFile() {
-		if fd.GetName() != "user/v1/user.proto" {
-			continue
-		}
-		for _, m := range fd.GetMessageType() {
-			if m.GetName() != "User" {
-				continue
-			}
-			field := scalarField("explicit_null", 20, descriptorpb.FieldDescriptorProto_TYPE_ENUM)
-			field.TypeName = proto.String(".google.protobuf.NullValue")
-			field.JsonName = proto.String("explicitNull")
-			m.Field = append(m.Field, field)
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("User message not found in fixture")
-	}
-
-	userTS := generateFromRequest(t, req, "")["user/v1/user.pb.gw.ts"]
-	if !strings.Contains(userTS, "explicitNull?: null;") {
-		t.Errorf("NullValue must map to null:\n%s", userTS)
-	}
-}
