@@ -6,16 +6,16 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/contract"
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/data"
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/ts"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/codegen"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/model"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/naming"
 )
 
 // Renderer renders proto types as TypeScript type expressions for one output
 // file and records the namespace imports those expressions need.
 type Renderer struct {
-	contract *contract.Options
-	file     *ts.File
+	contract *naming.Options
+	file     *codegen.File
 	// currentProto is the proto file being generated; types declared in the file
 	// it corresponds to are rendered through the local-name table.
 	currentProto string
@@ -27,7 +27,7 @@ type Renderer struct {
 }
 
 // NewRenderer starts a renderer for one output file.
-func NewRenderer(c *contract.Options, file *ts.File, currentProto string, local map[protoreflect.FullName]string) *Renderer {
+func NewRenderer(c *naming.Options, file *codegen.File, currentProto string, local map[protoreflect.FullName]string) *Renderer {
 	return &Renderer{contract: c, file: file, currentProto: currentProto, local: local}
 }
 
@@ -35,7 +35,7 @@ func NewRenderer(c *contract.Options, file *ts.File, currentProto string, local 
 //
 // Parentheses around the element are only emitted when the element contains a
 // union or an object literal, where `[]` would otherwise bind wrongly.
-func (r *Renderer) Type(t *data.Type, repeated bool) string {
+func (r *Renderer) Type(t *model.Type, repeated bool) string {
 	base := r.Base(t)
 	if !repeated {
 		return base
@@ -47,28 +47,28 @@ func (r *Renderer) Type(t *data.Type, repeated bool) string {
 }
 
 // Base renders the TypeScript type for a proto type.
-func (r *Renderer) Base(t *data.Type) string {
+func (r *Renderer) Base(t *model.Type) string {
 	if t == nil {
 		return "unknown"
 	}
 	// A well-known type is inlined before its Kind is considered: Timestamp is a
 	// message on the wire but a string in the JSON form this SDK speaks, and
 	// Struct/Value are messages that map to JsonValue.
-	if t.WKT != data.WKTNone {
+	if t.WKT != model.WKTNone {
 		return r.wkt(t.WKT)
 	}
 	switch t.Kind {
-	case data.KindMap:
+	case model.KindMap:
 		// JSON object keys are always strings, whatever the proto key type is.
 		return fmt.Sprintf("Record<string, %s>", r.Base(t.MapValue))
 
-	case data.KindAny:
+	case model.KindAny:
 		return `{ "@type": string; [key: string]: unknown }`
 
-	case data.KindEnum:
+	case model.KindEnum:
 		return r.enum(t.Enum)
 
-	case data.KindMessage:
+	case model.KindMessage:
 		return r.message(t.Message)
 
 	default:
@@ -77,45 +77,45 @@ func (r *Renderer) Base(t *data.Type) string {
 }
 
 // WKT renders a well-known type as the TypeScript type protojson produces.
-func (r *Renderer) WKT(w data.WKT) string { return r.wkt(w) }
+func (r *Renderer) WKT(w model.WKT) string { return r.wkt(w) }
 
-func (r *Renderer) wkt(w data.WKT) string {
+func (r *Renderer) wkt(w model.WKT) string {
 	switch w {
-	case data.WKTTimestamp:
+	case model.WKTTimestamp:
 		return "string" // RFC3339
-	case data.WKTDuration:
+	case model.WKTDuration:
 		return "string" // e.g. "3.5s"
-	case data.WKTFieldMask:
+	case model.WKTFieldMask:
 		return "string" // comma-separated paths
-	case data.WKTEmpty:
+	case model.WKTEmpty:
 		return "Record<string, never>"
-	case data.WKTStruct:
+	case model.WKTStruct:
 		r.NeedJSON = true
 		return "Record<string, JsonValue>"
-	case data.WKTValue:
+	case model.WKTValue:
 		r.NeedJSON = true
 		return "JsonValue"
-	case data.WKTListValue:
+	case model.WKTListValue:
 		r.NeedJSON = true
 		return "JsonValue[]"
-	case data.WKTAny:
+	case model.WKTAny:
 		return `{ "@type": string; [key: string]: unknown }`
-	case data.WKTDoubleValue, data.WKTFloatValue, data.WKTInt32Value, data.WKTUInt32Value:
+	case model.WKTDoubleValue, model.WKTFloatValue, model.WKTInt32Value, model.WKTUInt32Value:
 		return "number | null"
-	case data.WKTInt64Value, data.WKTUInt64Value:
+	case model.WKTInt64Value, model.WKTUInt64Value:
 		if r.contract.LongType == "number" {
 			return "number | null"
 		}
 		return "string | null"
-	case data.WKTBoolValue:
+	case model.WKTBoolValue:
 		return "boolean | null"
-	case data.WKTStringValue, data.WKTBytesValue:
+	case model.WKTStringValue, model.WKTBytesValue:
 		return "string | null"
 	}
 	return "unknown"
 }
 
-func (r *Renderer) scalar(t *data.Type) string {
+func (r *Renderer) scalar(t *model.Type) string {
 	switch t.Scalar {
 	case protoreflect.DoubleKind, protoreflect.FloatKind,
 		protoreflect.Int32Kind, protoreflect.Sint32Kind, protoreflect.Sfixed32Kind,
@@ -152,7 +152,7 @@ func (r *Renderer) scalar(t *data.Type) string {
 
 // message renders a message reference, importing it from another generated file
 // when needed.
-func (r *Renderer) message(m *data.Message) string {
+func (r *Renderer) message(m *model.Message) string {
 	if m == nil {
 		return "unknown"
 	}
@@ -174,16 +174,16 @@ func (r *Renderer) message(m *data.Message) string {
 
 // Message renders a message reference by proto name, for callers that only have
 // the model node.
-func (r *Renderer) Message(m *data.Message) string { return r.message(m) }
+func (r *Renderer) Message(m *model.Message) string { return r.message(m) }
 
 // enum renders an enum reference.
-func (r *Renderer) enum(e *data.Enum) string {
+func (r *Renderer) enum(e *model.Enum) string {
 	if e == nil {
 		// A lookup failure is a bug in the model, not a null enum. Rendering
 		// `unknown` keeps the file compiling without claiming a wrong type.
 		return "unknown"
 	}
-	if data.IsNullValue(e.FullName) {
+	if model.IsNullValue(e.FullName) {
 		return "null"
 	}
 	if name, ok := r.local[e.FullName]; ok {
@@ -201,7 +201,7 @@ func (r *Renderer) enum(e *data.Enum) string {
 }
 
 // Enum renders an enum reference by model node.
-func (r *Renderer) Enum(e *data.Enum) string { return r.enum(e) }
+func (r *Renderer) Enum(e *model.Enum) string { return r.enum(e) }
 
 // WritesJSONAlias reports whether Struct/Value/ListValue were rendered, meaning
 // the file needs the JsonValue helper.

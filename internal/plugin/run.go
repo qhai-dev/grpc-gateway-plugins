@@ -13,7 +13,7 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/pluginpb"
 
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/contract"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/naming"
 )
 
 // supportedFeatures are the protocol features this generator implements:
@@ -55,7 +55,7 @@ func newResponse() *pluginpb.CodeGeneratorResponse {
 //     annotations — is a user error and goes into CodeGeneratorResponse.error
 //     with exit status 0, so Buf and protoc format it as a generation error
 //     instead of a plugin crash.
-func Handle(req *pluginpb.CodeGeneratorRequest, c *contract.Options, pluginOpts OptionSetter, generate func(*protogen.Plugin) error) *pluginpb.CodeGeneratorResponse {
+func Handle(req *pluginpb.CodeGeneratorRequest, c *naming.Options, pluginOpts OptionSetter, generate func(*protogen.Plugin) error) *pluginpb.CodeGeneratorResponse {
 	// Record M<proto>=<module> from the raw parameter before anyone touches it:
 	// protogen consumes every M entry itself and never calls ParamFunc for it,
 	// so the contract would otherwise never see the mapping.
@@ -88,7 +88,7 @@ func Handle(req *pluginpb.CodeGeneratorRequest, c *contract.Options, pluginOpts 
 }
 
 // Run executes a plugin end to end.
-func Run(c *contract.Options, pluginOpts OptionSetter, generate func(*protogen.Plugin) error) {
+func Run(c *naming.Options, pluginOpts OptionSetter, generate func(*protogen.Plugin) error) {
 	req, err := readRequest(os.Stdin)
 	if err != nil {
 		fail(err)

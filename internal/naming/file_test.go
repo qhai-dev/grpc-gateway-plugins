@@ -1,4 +1,4 @@
-package contract
+package naming
 
 import "testing"
 
@@ -22,34 +22,10 @@ func TestOutputFile(t *testing.T) {
 	}
 }
 
-func TestCustomSuffixes(t *testing.T) {
-	o := DefaultOptions()
-	o.OutputSuffix = ".client.ts"
-
-	if got := o.OutputFile("user/v1/user.proto"); got != "user/v1/user.client.ts" {
-		t.Errorf("OutputFile = %q", got)
-	}
-	spec, alias, ok := o.ImportPath("user/v1/order.proto", "user/v1/user.proto")
-	if !ok || spec != "./user.client" {
-		t.Errorf("ImportPath = %q, ok=%v", spec, ok)
-	}
-	if alias != "user_v1_user_client" {
-		t.Errorf("alias = %q", alias)
-	}
-
-	// With a runtime extension the custom suffix is preserved and only .ts is
-	// replaced, so `user.client.ts` is imported as `user.client.js`.
-	o.ImportExtension = ".js"
-	spec, _, _ = o.ImportPath("user/v1/order.proto", "user/v1/user.proto")
-	if spec != "./user.client.js" {
-		t.Errorf("ImportPath with import_extension = %q", spec)
-	}
-}
-
 func TestImportExtensionReplacesSourceExtension(t *testing.T) {
 	// NodeNext resolves the emitted specifier against the runtime file, so
 	// `address.pb.gw.ts` must become `address.pb.gw.js`, not
-	// `address.pb.gw.ts.js`.
+	// `address.pb.gw.codegen.js`.
 	o := DefaultOptions()
 	o.ImportExtension = ".js"
 
@@ -108,28 +84,17 @@ func TestSkipProto(t *testing.T) {
 	}
 }
 
-func TestImportAliasIsStableAndUnique(t *testing.T) {
-	// Two files with the same base name in different directories must not
-	// collide: namespace imports would otherwise be ambiguous.
-	a := ImportAlias("user/v1/user.proto", ".pb.gw.ts")
-	b := ImportAlias("admin/v1/user.proto", ".pb.gw.ts")
-	if a == b {
-		t.Errorf("aliases collide: %q", a)
+func TestImportAlias(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"user/v1/address.proto", "address"},
+		{"user-service.proto", "user_service"},
+		{"123.proto", "_123"},
+		{"class.proto", "class_"},
 	}
-	if a != "user_v1_user_pb_gw" {
-		t.Errorf("alias = %q", a)
-	}
-	// Deterministic across calls.
-	if ImportAlias("user/v1/user.proto", ".pb.gw.ts") != a {
-		t.Error("alias is not deterministic")
-	}
-}
-
-func TestOptionsRejectBadSuffix(t *testing.T) {
-	o := DefaultOptions()
-	o.OutputSuffix = "bad/path.ts"
-	if err := o.Validate(); err == nil {
-		t.Error("expected an error for a suffix containing a path separator")
+	for _, c := range cases {
+		if got := ImportAlias(c.in); got != c.want {
+			t.Errorf("ImportAlias(%q) = %q, want %q", c.in, got, c.want)
+		}
 	}
 }
 
@@ -142,16 +107,9 @@ func TestOptionsRejectBigint(t *testing.T) {
 	}
 }
 
-func TestClientAndFactoryNames(t *testing.T) {
-	if got := ClientName("UserService"); got != "UserServiceClient" {
-		t.Errorf("ClientName = %q", got)
-	}
-	if got := FactoryName("UserService"); got != "createUserServiceClient" {
+func TestFactoryName(t *testing.T) {
+	if got := FactoryName("UserService"); got != "createUserService" {
 		t.Errorf("FactoryName = %q", got)
-	}
-	// An unconventional lowercase service name still yields exported identifiers.
-	if got := ClientName("userService"); got != "UserServiceClient" {
-		t.Errorf("ClientName = %q", got)
 	}
 }
 

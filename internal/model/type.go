@@ -1,4 +1,4 @@
-package data
+package model
 
 import "google.golang.org/protobuf/reflect/protoreflect"
 

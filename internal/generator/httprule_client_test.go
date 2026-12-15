@@ -54,8 +54,8 @@ func TestAdditionalBindingsBecomeMethods(t *testing.T) {
 	client := out["api/v1/thing.pb.gw.ts"]
 
 	for _, want := range []string{
-		"getThing(request: Req, options?: HttpCallOptions)",
-		"getThingBinding2(request: Req, options?: HttpCallOptions)",
+		"GetThing(request: Req, options?: HttpCallOptions)",
+		"GetThingBinding2(request: Req, options?: HttpCallOptions)",
 		"url: `/v1/things/by-name/${encodeURIComponent(String(request.id))}`",
 	} {
 		if !strings.Contains(client, want) {
@@ -72,7 +72,7 @@ func TestAdditionalBindingsCanBeIgnored(t *testing.T) {
 	out := generateFromRequest(t, serviceRequest(methodWithRule("GetThing", "api.v1.Req", "api.v1.Res", rule)), "additional_bindings=ignore")
 	client := out["api/v1/thing.pb.gw.ts"]
 
-	if strings.Contains(client, "getThingBinding2") {
+	if strings.Contains(client, "GetThingBinding2") {
 		t.Errorf("additional_bindings=ignore must keep only the primary binding\n%s", client)
 	}
 }
@@ -100,23 +100,6 @@ func TestStreamingErrorFails(t *testing.T) {
 	resp := runRequest(t, serviceRequest(method), "streaming=error", nil)
 	if got := resp.GetError(); !strings.Contains(got, "streaming") {
 		t.Fatalf("expected a streaming error, got %q", got)
-	}
-}
-
-// TestCustomOutputSuffix checks that the single output file follows
-// output_suffix and still carries the client.
-func TestCustomOutputSuffix(t *testing.T) {
-	out := generateFromRequest(t,
-		serviceRequest(methodWithRule("GetThing", "api.v1.Req", "api.v1.Res", getRule("/v1/things/{id}"))),
-		"output_suffix=.client.ts,import_extension=.js",
-	)
-
-	client, ok := out["api/v1/thing.client.ts"]
-	if !ok {
-		t.Fatalf("output_suffix was not honoured, got %v", keys(out))
-	}
-	if !strings.Contains(client, "export function createThingServiceClient(send: HttpRequest)") {
-		t.Errorf("the renamed file must still carry the client\n%s", client)
 	}
 }
 
@@ -170,17 +153,6 @@ func TestVerbSuffix(t *testing.T) {
 	client := out["api/v1/thing.pb.gw.ts"]
 	if !strings.Contains(client, ":activate`") {
 		t.Errorf("the verb must be appended to the path\n%s", client)
-	}
-}
-
-// TestClientHonoursEmitComments checks that emit_comments=false also silences
-// proto comments in the client. The fixed transport docs are not proto comments
-// and stay in place.
-func TestClientHonoursEmitComments(t *testing.T) {
-	out := generate(t, "emit_comments=false", nil)
-	client := out["user/v1/user.pb.gw.ts"]
-	if strings.Contains(client, "GetUser returns a single user.") {
-		t.Errorf("emit_comments=false must not emit proto comments in the client\n%s", client)
 	}
 }
 

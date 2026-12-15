@@ -2,7 +2,7 @@
 // @grpc-gateway-typescript-contract: v2
 // source: bookstore/v1/bookstore.proto
 
-import type * as bookstore_v1_types_pb_gw from "./types.pb.gw.js";
+import type * as types from "./types.pb.gw.js";
 
 /**
  * GetShelfRequest identifies a shelf.
@@ -43,7 +43,7 @@ export type ListBooksRequest = {
   /**
    * filter narrows the books returned.
    */
-  filter?: bookstore_v1_types_pb_gw.BookFilter;
+  filter?: types.BookFilter;
   /**
    * order_by lists sort keys, such as "title".
    */
@@ -73,7 +73,7 @@ export type ListBooksResponse = {
   /**
    * books is the current page.
    */
-  books?: bookstore_v1_types_pb_gw.Book[];
+  books?: types.Book[];
   /**
    * next_page_token is empty on the last page.
    */
@@ -105,7 +105,7 @@ export type GetBookResponse = {
   /**
    * book is the response body selected by response_body.
    */
-  book?: bookstore_v1_types_pb_gw.Book;
+  book?: types.Book;
 };
 
 /**
@@ -119,7 +119,7 @@ export type CreateBookRequest = {
   /**
    * book is the book to create.
    */
-  book?: bookstore_v1_types_pb_gw.Book;
+  book?: types.Book;
 };
 
 /**
@@ -129,7 +129,7 @@ export type UpdateBookRequest = {
   /**
    * book is the book to update; its name is the path variable.
    */
-  book?: bookstore_v1_types_pb_gw.Book;
+  book?: types.Book;
   /**
    * update_mask selects the fields to change.
    */
@@ -147,7 +147,7 @@ export type MoveBookRequest = {
   /**
    * destination is the shelf and resource name to move to.
    */
-  destination?: bookstore_v1_types_pb_gw.Book;
+  destination?: types.Book;
 };
 
 /**
@@ -161,7 +161,7 @@ export type SearchBooksRequest = {
   /**
    * filter narrows the results.
    */
-  filter?: bookstore_v1_types_pb_gw.BookFilter;
+  filter?: types.BookFilter;
   /**
    * page_size is the maximum number of books to return.
    */
@@ -245,67 +245,67 @@ const encodePathSegments = (value: unknown): string =>
 /**
  * BookstoreService is the public read/write API.
  */
-export interface BookstoreServiceClient {
+export interface BookstoreService {
   /**
    * GetShelf returns one shelf. The shelf id is a single path segment.
    */
-  getShelf(request: GetShelfRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Shelf>;
+  GetShelf(request: GetShelfRequest, options?: HttpCallOptions): Promise<types.Shelf>;
   /**
    * GetLegacyShelf uses a fixed sub-template: the URL segment is always
    * "legacy", so the request value is neither sent nor required.
    */
-  getLegacyShelf(request: GetLegacyShelfRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Shelf>;
+  GetLegacyShelf(request: GetLegacyShelfRequest, options?: HttpCallOptions): Promise<types.Shelf>;
   /**
    * ListBooks pages through a shelf. Every field not bound by the path is a
    * query parameter.
    */
-  listBooks(request: ListBooksRequest, options?: HttpCallOptions): Promise<ListBooksResponse>;
+  ListBooks(request: ListBooksRequest, options?: HttpCallOptions): Promise<ListBooksResponse>;
   /**
    * GetBook looks a book up by shelf/id, or by ISBN. The additional binding
    * becomes getBookBinding2 and derives its own query parameters.
    */
-  getBook(request: GetBookRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Book>;
+  GetBook(request: GetBookRequest, options?: HttpCallOptions): Promise<types.Book>;
   /**
    * GetBook looks a book up by shelf/id, or by ISBN. The additional binding
    * becomes getBookBinding2 and derives its own query parameters.
    */
-  getBookBinding2(request: GetBookRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Book>;
+  GetBookBinding2(request: GetBookRequest, options?: HttpCallOptions): Promise<types.Book>;
   /**
    * CreateBook sends only the book field as the body.
    */
-  createBook(request: CreateBookRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Book>;
+  CreateBook(request: CreateBookRequest, options?: HttpCallOptions): Promise<types.Book>;
   /**
    * UpdateBook binds a nested, multi-segment path variable and sends the book
    * as the body; update_mask is the only query parameter.
    */
-  updateBook(request: UpdateBookRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Book>;
+  UpdateBook(request: UpdateBookRequest, options?: HttpCallOptions): Promise<types.Book>;
   /**
    * MoveBook is a custom verb on a multi-segment resource name, with a nested
    * message as the body.
    */
-  moveBook(request: MoveBookRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Book>;
+  MoveBook(request: MoveBookRequest, options?: HttpCallOptions): Promise<types.Book>;
   /**
    * SearchBooks searches across shelves; the query is a path suffix.
    */
-  searchBooks(request: SearchBooksRequest, options?: HttpCallOptions): Promise<ListBooksResponse>;
+  SearchBooks(request: SearchBooksRequest, options?: HttpCallOptions): Promise<ListBooksResponse>;
   /**
    * GetShelfStats returns a google.protobuf.Struct, which is inlined as a JSON
    * value in the generated TypeScript.
    */
-  getShelfStats(request: GetShelfStatsRequest, options?: HttpCallOptions): Promise<Record<string, JsonValue>>;
+  GetShelfStats(request: GetShelfStatsRequest, options?: HttpCallOptions): Promise<Record<string, JsonValue>>;
 }
 
-export function createBookstoreServiceClient(send: HttpRequest): BookstoreServiceClient {
+export function createBookstoreService(send: HttpRequest): BookstoreService {
   return {
     /**
      * GetShelf returns one shelf. The shelf id is a single path segment.
      */
-    async getShelf(request: GetShelfRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Shelf> {
+    async GetShelf(request: GetShelfRequest, options?: HttpCallOptions): Promise<types.Shelf> {
       if (request.shelf == null) {
         throw new Error("missing required path parameter: shelf");
       }
 
-      return send<bookstore_v1_types_pb_gw.Shelf>({
+      return send<types.Shelf>({
         ...options,
         url: `/v1/shelves/${encodeURIComponent(String(request.shelf))}`,
         method: "GET",
@@ -315,10 +315,10 @@ export function createBookstoreServiceClient(send: HttpRequest): BookstoreServic
      * GetLegacyShelf uses a fixed sub-template: the URL segment is always
      * "legacy", so the request value is neither sent nor required.
      */
-    async getLegacyShelf(request: GetLegacyShelfRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Shelf> {
+    async GetLegacyShelf(request: GetLegacyShelfRequest, options?: HttpCallOptions): Promise<types.Shelf> {
       void request;
 
-      return send<bookstore_v1_types_pb_gw.Shelf>({
+      return send<types.Shelf>({
         ...options,
         url: `/v1/legacy/shelf`,
         method: "GET",
@@ -328,7 +328,7 @@ export function createBookstoreServiceClient(send: HttpRequest): BookstoreServic
      * ListBooks pages through a shelf. Every field not bound by the path is a
      * query parameter.
      */
-    async listBooks(request: ListBooksRequest, options?: HttpCallOptions): Promise<ListBooksResponse> {
+    async ListBooks(request: ListBooksRequest, options?: HttpCallOptions): Promise<ListBooksResponse> {
       if (request.shelf == null) {
         throw new Error("missing required path parameter: shelf");
       }
@@ -391,7 +391,7 @@ export function createBookstoreServiceClient(send: HttpRequest): BookstoreServic
      * GetBook looks a book up by shelf/id, or by ISBN. The additional binding
      * becomes getBookBinding2 and derives its own query parameters.
      */
-    async getBook(request: GetBookRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Book> {
+    async GetBook(request: GetBookRequest, options?: HttpCallOptions): Promise<types.Book> {
       if (request.shelf == null) {
         throw new Error("missing required path parameter: shelf");
       }
@@ -406,7 +406,7 @@ export function createBookstoreServiceClient(send: HttpRequest): BookstoreServic
       }
       const queryString = query.toString();
 
-      return send<bookstore_v1_types_pb_gw.Book>({
+      return send<types.Book>({
         ...options,
         url: `/v1/shelves/${encodeURIComponent(String(request.shelf))}/books/${encodeURIComponent(String(request.bookId))}`.concat(queryString === "" ? "" : `?${queryString}`),
         method: "GET",
@@ -416,7 +416,7 @@ export function createBookstoreServiceClient(send: HttpRequest): BookstoreServic
      * GetBook looks a book up by shelf/id, or by ISBN. The additional binding
      * becomes getBookBinding2 and derives its own query parameters.
      */
-    async getBookBinding2(request: GetBookRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Book> {
+    async GetBookBinding2(request: GetBookRequest, options?: HttpCallOptions): Promise<types.Book> {
       if (request.isbn == null) {
         throw new Error("missing required path parameter: isbn");
       }
@@ -430,7 +430,7 @@ export function createBookstoreServiceClient(send: HttpRequest): BookstoreServic
       }
       const queryString = query.toString();
 
-      return send<bookstore_v1_types_pb_gw.Book>({
+      return send<types.Book>({
         ...options,
         url: `/v1/isbn/${encodeURIComponent(String(request.isbn))}`.concat(queryString === "" ? "" : `?${queryString}`),
         method: "GET",
@@ -439,12 +439,12 @@ export function createBookstoreServiceClient(send: HttpRequest): BookstoreServic
     /**
      * CreateBook sends only the book field as the body.
      */
-    async createBook(request: CreateBookRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Book> {
+    async CreateBook(request: CreateBookRequest, options?: HttpCallOptions): Promise<types.Book> {
       if (request.shelf == null) {
         throw new Error("missing required path parameter: shelf");
       }
 
-      return send<bookstore_v1_types_pb_gw.Book>({
+      return send<types.Book>({
         ...options,
         url: `/v1/shelves/${encodeURIComponent(String(request.shelf))}/books`,
         method: "POST",
@@ -455,7 +455,7 @@ export function createBookstoreServiceClient(send: HttpRequest): BookstoreServic
      * UpdateBook binds a nested, multi-segment path variable and sends the book
      * as the body; update_mask is the only query parameter.
      */
-    async updateBook(request: UpdateBookRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Book> {
+    async UpdateBook(request: UpdateBookRequest, options?: HttpCallOptions): Promise<types.Book> {
       if (request.book?.name == null) {
         throw new Error("missing required path parameter: book.name");
       }
@@ -466,7 +466,7 @@ export function createBookstoreServiceClient(send: HttpRequest): BookstoreServic
       }
       const queryString = query.toString();
 
-      return send<bookstore_v1_types_pb_gw.Book>({
+      return send<types.Book>({
         ...options,
         url: `/v1/${encodePathSegments(request.book?.name)}`.concat(queryString === "" ? "" : `?${queryString}`),
         method: "PATCH",
@@ -477,12 +477,12 @@ export function createBookstoreServiceClient(send: HttpRequest): BookstoreServic
      * MoveBook is a custom verb on a multi-segment resource name, with a nested
      * message as the body.
      */
-    async moveBook(request: MoveBookRequest, options?: HttpCallOptions): Promise<bookstore_v1_types_pb_gw.Book> {
+    async MoveBook(request: MoveBookRequest, options?: HttpCallOptions): Promise<types.Book> {
       if (request.name == null) {
         throw new Error("missing required path parameter: name");
       }
 
-      return send<bookstore_v1_types_pb_gw.Book>({
+      return send<types.Book>({
         ...options,
         url: `/v1/${encodePathSegments(request.name)}:move`,
         method: "POST",
@@ -492,7 +492,7 @@ export function createBookstoreServiceClient(send: HttpRequest): BookstoreServic
     /**
      * SearchBooks searches across shelves; the query is a path suffix.
      */
-    async searchBooks(request: SearchBooksRequest, options?: HttpCallOptions): Promise<ListBooksResponse> {
+    async SearchBooks(request: SearchBooksRequest, options?: HttpCallOptions): Promise<ListBooksResponse> {
       const query = new URLSearchParams();
       if (request.query != null) {
         query.append("query", String(request.query));
@@ -536,7 +536,7 @@ export function createBookstoreServiceClient(send: HttpRequest): BookstoreServic
      * GetShelfStats returns a google.protobuf.Struct, which is inlined as a JSON
      * value in the generated TypeScript.
      */
-    async getShelfStats(request: GetShelfStatsRequest, options?: HttpCallOptions): Promise<Record<string, JsonValue>> {
+    async GetShelfStats(request: GetShelfStatsRequest, options?: HttpCallOptions): Promise<Record<string, JsonValue>> {
       if (request.shelf == null) {
         throw new Error("missing required path parameter: shelf");
       }

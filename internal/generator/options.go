@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/data"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/model"
 )
 
 // Options are the plugin-specific rendering parameters.
@@ -97,8 +97,8 @@ func (o *Options) Validate() error {
 }
 
 // BuildOptions exposes the model options implied by these parameters.
-func (o *Options) BuildOptions() data.BuildOptions {
-	return data.BuildOptions{
+func (o *Options) BuildOptions() model.BuildOptions {
+	return model.BuildOptions{
 		Services:           o.ClientStyle != "none",
 		AdditionalBindings: o.AdditionalBindings,
 		StrictHTTP:         o.StrictHTTP,

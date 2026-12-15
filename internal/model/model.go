@@ -1,7 +1,7 @@
-// Package data defines the resolved data model consumed by the TypeScript type
+// Package model defines the resolved data model consumed by the TypeScript type
 // and client renderers. It is the only package that reads protogen and
 // protoreflect descriptors.
-package data
+package model
 
 import (
 	"google.golang.org/protobuf/compiler/protogen"

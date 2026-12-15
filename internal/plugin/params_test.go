@@ -3,7 +3,7 @@ package plugin
 import (
 	"testing"
 
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/contract"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/naming"
 )
 
 // rejectSetter owns no parameters, so anything routed to it is a bug.
@@ -14,7 +14,7 @@ func (rejectSetter) Set(string, string) (bool, error) { return false, nil }
 // TestApplyModuleMappings covers the pre-protogen M pass: only M entries are
 // recorded, and protoc-gen-go's optional package-name suffix is dropped.
 func TestApplyModuleMappings(t *testing.T) {
-	c := contract.DefaultOptions()
+	c := naming.DefaultOptions()
 	p := newParamSet(c, rejectSetter{})
 
 	err := p.applyModuleMappings("import_extension=.js,Mfoo/v1/foo.proto=@acme/foo;foopkg,Mbar/v1/bar.proto=./bar")
@@ -36,7 +36,7 @@ func TestApplyModuleMappings(t *testing.T) {
 }
 
 func TestApplyModuleMappingsRejectsEmptyModule(t *testing.T) {
-	p := newParamSet(contract.DefaultOptions(), rejectSetter{})
+	p := newParamSet(naming.DefaultOptions(), rejectSetter{})
 	if err := p.applyModuleMappings("Mfoo.proto="); err == nil {
 		t.Error("expected an error for an empty module")
 	}

@@ -25,12 +25,11 @@ is never generated, even when Buf runs with `include_imports`.
 ```
 main.go                  protocol entry point: request in, response out
 internal/plugin          parameter parsing, request preparation, protoc protocol
-internal/contract        output paths, naming and the parameters that shape them
+internal/naming          output paths, naming and the parameters that shape them
 internal/httprule        google.api.http templates, bodies and query leaves
-internal/data            the resolved data model both renderers consume
+internal/model           the resolved data model both renderers consume
 internal/generator       types and client renderers, plus type expressions
-internal/ts              deterministic TypeScript output writer
-testdata/                checked-in descriptor set and golden output
+internal/codegen         deterministic TypeScript output writer
 examples/bookstore       a full API, its generated output and a fetch transport
 third_party/             vendored reference generators
 ```
@@ -98,14 +97,14 @@ export type HttpCallOptions = Omit<HttpRequestOptions, "url" | "method" | "body"
 
 export type HttpRequest = <T>(options: HttpRequestOptions) => Promise<T>;
 
-export interface UserServiceClient {
-  getUser(request: GetUserRequest, options?: HttpCallOptions): Promise<User>;
-  updateUser(request: UpdateUserRequest, options?: HttpCallOptions): Promise<UpdateUserResponse>;
+export interface UserService {
+  GetUser(request: GetUserRequest, options?: HttpCallOptions): Promise<User>;
+  UpdateUser(request: UpdateUserRequest, options?: HttpCallOptions): Promise<UpdateUserResponse>;
 }
 
-export function createUserServiceClient(send: HttpRequest): UserServiceClient {
+export function createUserService(send: HttpRequest): UserService {
   return {
-    async getUser(request, options) {
+    async GetUser(request, options) {
       if (request.id == null) {
         throw new Error("missing required path parameter: id");
       }
@@ -135,8 +134,8 @@ const send: HttpRequest = async <T>(options: HttpRequestOptions): Promise<T> => 
   return (await response.json()) as T;
 };
 
-const users = createUserServiceClient(send);
-const user = await users.getUser({ id: "42" });
+const users = createUserService(send);
+const user = await users.GetUser({ id: "42" });
 ```
 
 The transport is a plain function type, so auth, retries, logging, a different
@@ -200,7 +199,6 @@ set".
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `output_suffix` | `.pb.gw.ts` | output suffix for the combined types and client file |
 | `client_style` | `factory` | `factory`, `functions` or `none` |
 | `additional_bindings` | `methods` | `methods` emits one method per binding; `ignore` keeps only the primary |
 | `strict_http` | `false` | error on an RPC without a `google.api.http` rule |
@@ -218,7 +216,7 @@ set".
 transport:
 
 ```ts
-export async function getUser(
+export async function GetUser(
   send: HttpRequest,
   request: GetUserRequest,
   options?: HttpCallOptions,
@@ -294,15 +292,6 @@ a generation error, not a broken URL at runtime.
 ```sh
 go test ./...
 ```
-
-Golden files live in `testdata/golden` and are regenerated with:
-
-```sh
-go test ./internal/generator -update
-```
-
-`testdata/fixture.pb` is a checked-in descriptor set, so the tests do not need
-`protoc` installed and cannot drift from what protoc actually sends.
 
 The generated TypeScript is compiled by the bookstore example, whose `tsconfig`
 turns on `exactOptionalPropertyTypes` and `verbatimModuleSyntax`:

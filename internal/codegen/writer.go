@@ -1,7 +1,7 @@
-// Package ts renders TypeScript source with stable formatting: deterministic
+// Package codegen renders TypeScript source with stable formatting: deterministic
 // import ordering, deterministic declaration order, and no environment-dependent
 // output.
-package ts
+package codegen
 
 import (
 	"fmt"

@@ -9,7 +9,7 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/pluginpb"
 
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/contract"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/naming"
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/plugin"
 )
 
@@ -41,7 +41,7 @@ func noopGenerate(*protogen.Plugin) error { return nil }
 // parameter value must be reported through CodeGeneratorResponse.error, not by
 // exiting non-zero. Handle returning normally is the assertion.
 func TestHandleUserErrorsGoIntoTheResponse(t *testing.T) {
-	resp := plugin.Handle(minimalRequest("long_type=bigint"), contract.DefaultOptions(), stubSetter{}, noopGenerate)
+	resp := plugin.Handle(minimalRequest("long_type=bigint"), naming.DefaultOptions(), stubSetter{}, noopGenerate)
 
 	if !strings.Contains(resp.GetError(), "long_type") {
 		t.Fatalf("expected a long_type error in the response, got %q", resp.GetError())
@@ -52,7 +52,7 @@ func TestHandleUserErrorsGoIntoTheResponse(t *testing.T) {
 }
 
 func TestHandleUnknownParameterIsAUserError(t *testing.T) {
-	resp := plugin.Handle(minimalRequest("no_such_param=1"), contract.DefaultOptions(), stubSetter{}, noopGenerate)
+	resp := plugin.Handle(minimalRequest("no_such_param=1"), naming.DefaultOptions(), stubSetter{}, noopGenerate)
 
 	if !strings.Contains(resp.GetError(), "unknown parameter") {
 		t.Fatalf("expected an unknown-parameter error in the response, got %q", resp.GetError())
@@ -63,7 +63,7 @@ func TestHandleUnknownParameterIsAUserError(t *testing.T) {
 // parameters: the mapping must reach the contract, and the synthetic M entries
 // added by prepareRequest must not.
 func TestHandleRecordsModuleMappings(t *testing.T) {
-	c := contract.DefaultOptions()
+	c := naming.DefaultOptions()
 	plugin.Handle(minimalRequest("Ma.proto=@acme/a;apkg"), c, stubSetter{}, noopGenerate)
 
 	if got := c.ModuleMap["a.proto"]; got != "@acme/a" {
@@ -75,7 +75,7 @@ func TestHandleRecordsModuleMappings(t *testing.T) {
 }
 
 func TestHandleDeclaresEditionsOnSuccess(t *testing.T) {
-	c := contract.DefaultOptions()
+	c := naming.DefaultOptions()
 	resp := plugin.Handle(minimalRequest(""), c, stubSetter{}, noopGenerate)
 
 	features := resp.GetSupportedFeatures()

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerate examples/bookstore/gen from the protos in examples/bookstore/proto.
+# Regenerate the .pb.gw.ts files next to the protos in examples/bookstore/proto.
 #
 # Requires protoc. The plugin is built from this repository, so the example
 # always reflects the current generator.
@@ -29,18 +29,15 @@ fi
 
 api_include="$root/third_party/protoc-gen-grpc-gateway-ts/integration_tests"
 
-rm -rf "$here/gen"
-mkdir -p "$here/gen"
-
 protoc \
   -I "$(winpath "$here/proto")" \
   -I "$(winpath "$protoc_include")" \
   -I "$(winpath "$api_include")" \
   --plugin=protoc-gen-ts="$(winpath "$plugin")" \
-  --ts_out=import_extension=.js:"$(winpath "$here/gen")" \
+  --ts_out=import_extension=.js:"$(winpath "$here/proto")" \
   common/v1/money.proto \
   bookstore/v1/types.proto \
   bookstore/v1/bookstore.proto \
   bookstore/v1/admin.proto
 
-echo "generated $here/gen"
+echo "generated .pb.gw.ts next to the protos in $here/proto"
