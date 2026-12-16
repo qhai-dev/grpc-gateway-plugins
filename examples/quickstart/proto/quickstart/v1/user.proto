@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package quickstart.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// UserService is a small CRUD API used to show the generated TypeScript client.
+service UserService {
+  // GetUser returns one user by id.
+  rpc GetUser(GetUserRequest) returns (User) {
+    option (google.api.http) = {
+      get: "/v1/users/{id}"
+    };
+  }
+
+  // ListUsers lists users with query parameters for filtering and paging.
+  rpc ListUsers(ListUsersRequest) returns (ListUsersResponse) {
+    option (google.api.http) = {
+      get: "/v1/users"
+    };
+  }
+
+  // CreateUser sends the user field as the JSON request body.
+  rpc CreateUser(CreateUserRequest) returns (User) {
+    option (google.api.http) = {
+      post: "/v1/users"
+      body: "user"
+    };
+  }
+
+  // UpdateUser updates a user identified by a nested path variable.
+  rpc UpdateUser(UpdateUserRequest) returns (User) {
+    option (google.api.http) = {
+      patch: "/v1/users/{user.id}"
+      body: "user"
+    };
+  }
+}
+
+// UserRole is emitted as a string literal union by default.
+enum UserRole {
+  USER_ROLE_UNSPECIFIED = 0;
+  USER_ROLE_ADMIN = 1;
+  USER_ROLE_MEMBER = 2;
+}
+
+// User is the resource returned by every method.
+message User {
+  string id = 1;
+  string display_name = 2;
+  string email = 3;
+  UserRole role = 4;
+  bool active = 5;
+  google.protobuf.Timestamp created_at = 6;
+  map<string, string> labels = 7;
+}
+
+message GetUserRequest {
+  string id = 1;
+}
+
+message ListUsersRequest {
+  int32 page_size = 1;
+  string page_token = 2;
+  string query = 3;
+  repeated UserRole roles = 4;
+  bool active_only = 5;
+  map<string, string> labels = 6;
+}
+
+message ListUsersResponse {
+  repeated User users = 1;
+  string next_page_token = 2;
+}
+
+message CreateUserRequest {
+  User user = 1;
+}
+
+message UpdateUserRequest {
+  User user = 1;
+  google.protobuf.FieldMask update_mask = 2;
+}

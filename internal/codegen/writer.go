@@ -15,13 +15,53 @@ type Import struct {
 	Alias  string
 }
 
+// ImportSet assigns namespace import aliases in first-use order. The plan uses
+// it to decide imports before rendering; File stores the finished imports.
+//
+// Two different modules can fold to the same base alias (`a.b/c_type` and
+// `a/b.c_type` both become `a_b_c_type`); the second module then gets a numeric
+// suffix so the file keeps compiling.
+type ImportSet struct {
+	modules map[string]string
+	aliases map[string]string
+}
+
+// NewImportSet starts an empty import table.
+func NewImportSet() *ImportSet {
+	return &ImportSet{
+		modules: map[string]string{},
+		aliases: map[string]string{},
+	}
+}
+
+// Add records a module under baseAlias and returns the alias actually assigned.
+// Repeated calls for the same module return the existing alias.
+func (s *ImportSet) Add(module, baseAlias string) string {
+	if alias, ok := s.modules[module]; ok {
+		return alias
+	}
+	unique := baseAlias
+	for n := 2; ; n++ {
+		if owner, taken := s.aliases[unique]; !taken || owner == module {
+			break
+		}
+		unique = fmt.Sprintf("%s_%d", baseAlias, n)
+	}
+	s.aliases[unique] = module
+	s.modules[module] = unique
+	return unique
+}
+
+// Alias returns the alias already assigned to a module.
+func (s *ImportSet) Alias(module string) (string, bool) {
+	alias, ok := s.modules[module]
+	return alias, ok
+}
+
 // File accumulates the body of one generated file and the imports it needs.
 type File struct {
 	header  string
 	imports map[string]*Import
-	// aliases maps an already assigned alias to the module that owns it, so two
-	// modules that fold to the same alias cannot emit duplicate bindings.
-	aliases map[string]string
 	body    strings.Builder
 	indent  int
 }
@@ -31,33 +71,16 @@ func NewFile(header string) *File {
 	return &File{
 		header:  header,
 		imports: map[string]*Import{},
-		aliases: map[string]string{},
 	}
 }
 
-// AddNamespaceImport records `import type * as alias from "module"` and returns
-// the alias actually assigned.
-//
-// Repeated calls for the same module are collapsed, which keeps output stable
-// when many fields reference the same external proto file. Two different proto
-// paths can fold to the same alias (`a.b/c.proto` and `a/b.c.proto` both become
-// `a_b_c_type`); the second module then gets a numeric suffix so the file keeps
-// compiling. Assignment follows first-use order, which is declaration order and
-// therefore deterministic.
-func (f *File) AddNamespaceImport(module, alias string) string {
-	if imp, ok := f.imports[module]; ok {
-		return imp.Alias
+// AddImport records `import type * as alias from "module"`. The plan has
+// already chosen the alias; repeated calls for the same module are collapsed.
+func (f *File) AddImport(module, alias string) {
+	if _, ok := f.imports[module]; ok {
+		return
 	}
-	unique := alias
-	for n := 2; ; n++ {
-		if owner, taken := f.aliases[unique]; !taken || owner == module {
-			break
-		}
-		unique = fmt.Sprintf("%s_%d", alias, n)
-	}
-	f.aliases[unique] = module
-	f.imports[module] = &Import{Module: module, Alias: unique}
-	return unique
+	f.imports[module] = &Import{Module: module, Alias: alias}
 }
 
 // Imports returns the namespace imports in module order, so a caller can copy

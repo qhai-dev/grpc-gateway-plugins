@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"path"
 	"strings"
+
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/config"
 )
 
 // FileBase returns the proto path with the .proto suffix removed. This is the
@@ -21,7 +23,7 @@ func FileBase(protoPath string) string {
 const OutputSuffix = ".pb.gw.ts"
 
 // OutputFile returns the generated file path for a proto path.
-func (o *Options) OutputFile(protoPath string) string {
+func OutputFile(protoPath string) string {
 	return FileBase(protoPath) + OutputSuffix
 }
 
@@ -31,8 +33,8 @@ func (o *Options) OutputFile(protoPath string) string {
 // It returns ok=false for proto files that must never be generated or imported:
 // well-known types are inlined as TypeScript primitives, and the google.api
 // descriptors exist only to carry annotations.
-func (o *Options) ImportPath(sourceProto, targetProto string) (spec, alias string, ok bool) {
-	if o.SkipProto(targetProto) {
+func ImportPath(o *config.Options, sourceProto, targetProto string) (spec, alias string, ok bool) {
+	if SkipProto(targetProto) {
 		return "", "", false
 	}
 	alias = ImportAlias(targetProto)
@@ -40,7 +42,7 @@ func (o *Options) ImportPath(sourceProto, targetProto string) (spec, alias strin
 		// Package specifiers never get the relative import extension.
 		return module, alias, true
 	}
-	return o.relativeImport(sourceProto, o.OutputFile(targetProto)), alias, true
+	return relativeImport(o, sourceProto, OutputFile(targetProto)), alias, true
 }
 
 // relativeImport builds a relative module specifier.
@@ -54,7 +56,7 @@ func (o *Options) ImportPath(sourceProto, targetProto string) (spec, alias strin
 //
 // With an empty import_extension the specifier is extensionless, which is what
 // bundler-style resolution (`moduleResolution: bundler`) expects.
-func (o *Options) relativeImport(sourceProto, targetFile string) string {
+func relativeImport(o *config.Options, sourceProto, targetFile string) string {
 	target := strings.TrimSuffix(targetFile, ".ts") + o.ImportExtension
 	return relativePath(path.Dir(FileBase(sourceProto)+".ts"), target)
 }
@@ -95,8 +97,8 @@ func splitDir(dir string) []string {
 
 // ImportAlias derives the namespace import alias from the target proto's base
 // name: user/v1/address.proto -> address. Files sharing a base name are
-// disambiguated by codegen.File.AddNamespaceImport when they are both imported into
-// the same output file.
+// disambiguated by the plan's import table (codegen.ImportSet) when they are
+// both imported into the same output file.
 func ImportAlias(protoPath string) string {
 	base := strings.TrimSuffix(path.Base(protoPath), ".proto")
 
@@ -138,7 +140,7 @@ var reservedAliases = map[string]bool{
 // set. Buf with include_imports lists google/protobuf and google/api protos in
 // file_to_generate; generating timestamp.pb.gw.ts there would be noise, and the
 // types plugin inlines those types anyway.
-func (o *Options) SkipProto(protoPath string) bool {
+func SkipProto(protoPath string) bool {
 	switch {
 	case strings.HasPrefix(protoPath, "google/protobuf/"),
 		protoPath == "google/api/annotations.proto",

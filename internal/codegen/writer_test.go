@@ -5,16 +5,19 @@ import (
 	"testing"
 )
 
-// TestAddNamespaceImportCollapsesRepeatedModule pins the dedupe behaviour that
-// keeps output stable when many fields reference one external file.
-func TestAddNamespaceImportCollapsesRepeatedModule(t *testing.T) {
-	f := NewFile("// header\n")
-	first := f.AddNamespaceImport("./address_type", "common_v1_address_type")
-	second := f.AddNamespaceImport("./address_type", "common_v1_address_type")
+// TestImportSetCollapsesRepeatedModule pins the dedupe behaviour that keeps
+// output stable when many fields reference one external file.
+func TestImportSetCollapsesRepeatedModule(t *testing.T) {
+	set := NewImportSet()
+	first := set.Add("./address_type", "common_v1_address_type")
+	second := set.Add("./address_type", "common_v1_address_type")
 
 	if first != "common_v1_address_type" || second != first {
 		t.Fatalf("aliases differ: %q / %q", first, second)
 	}
+	f := NewFile("// header\n")
+	f.AddImport("./address_type", first)
+	f.AddImport("./address_type", first)
 	if got := strings.Count(f.WriteString(), "import type * as"); got != 1 {
 		t.Errorf("expected exactly one import, got %d:\n%s", got, f.WriteString())
 	}
@@ -24,8 +27,8 @@ func TestAddNamespaceImportCollapsesRepeatedModule(t *testing.T) {
 // client file from a body rendered before its imports are known.
 func TestBodyAndImports(t *testing.T) {
 	f := NewFile("// header\n")
-	f.AddNamespaceImport("./z", "z_ns")
-	f.AddNamespaceImport("./a", "a_ns")
+	f.AddImport("./z", "z_ns")
+	f.AddImport("./a", "a_ns")
 	f.P("export const x = 1;")
 
 	if got := f.Body(); got != "export const x = 1;\n" {
@@ -37,12 +40,13 @@ func TestBodyAndImports(t *testing.T) {
 	}
 }
 
-// TestAddNamespaceImportResolvesAliasCollisions covers the folding hazard: a.b/c.proto and a/b.c.proto both
-// fold to a_b_c_type, and duplicate bindings would not compile.
-func TestAddNamespaceImportResolvesAliasCollisions(t *testing.T) {
-	f := NewFile("// header\n")
-	first := f.AddNamespaceImport("./a.b/c_type", "a_b_c_type")
-	second := f.AddNamespaceImport("./a/b.c_type", "a_b_c_type")
+// TestImportSetResolvesAliasCollisions covers the folding hazard: a.b/c.proto
+// and a/b.c.proto both fold to a_b_c_type, and duplicate bindings would not
+// compile.
+func TestImportSetResolvesAliasCollisions(t *testing.T) {
+	set := NewImportSet()
+	first := set.Add("./a.b/c_type", "a_b_c_type")
+	second := set.Add("./a/b.c_type", "a_b_c_type")
 
 	if first != "a_b_c_type" {
 		t.Errorf("first alias = %q, want a_b_c_type", first)
@@ -54,6 +58,9 @@ func TestAddNamespaceImportResolvesAliasCollisions(t *testing.T) {
 		t.Errorf("second alias = %q, want a_b_c_type_2", second)
 	}
 
+	f := NewFile("// header\n")
+	f.AddImport("./a.b/c_type", first)
+	f.AddImport("./a/b.c_type", second)
 	out := f.WriteString()
 	for _, want := range []string{
 		`import type * as a_b_c_type from "./a.b/c_type";`,

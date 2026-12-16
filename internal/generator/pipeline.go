@@ -8,8 +8,10 @@ import (
 
 	"google.golang.org/protobuf/compiler/protogen"
 
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/codegen"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/config"
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/model"
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/naming"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/plan"
 )
 
 const pluginName = "protoc-gen-grpc-gateway-typescript"
@@ -33,20 +35,24 @@ func goImportPath() protogen.GoImportPath {
 // With empty_files=skip, protos that declare no messages, enums or services
 // produce no output at all; the default emit keeps a header-only file so Bazel
 // can declare outputs ahead of time.
-func GenerateAll(p *protogen.Plugin, c *naming.Options, opts *Options) error {
-	if err := opts.Validate(); err != nil {
+func GenerateAll(p *protogen.Plugin, cfg *config.Options) error {
+	if err := cfg.Validate(); err != nil {
 		return err
 	}
 
-	resolved, err := model.NewBuilder(c, opts.BuildOptions()).Build(p)
+	resolved, err := model.NewBuilder(cfg).Build(p)
+	if err != nil {
+		return err
+	}
+	plans, err := plan.Build(resolved, cfg)
 	if err != nil {
 		return err
 	}
 
-	types := NewTypesGenerator(c, opts)
+	types := NewTypesGenerator(cfg)
 	var client *ClientGenerator
-	if opts.ClientStyle != "none" {
-		client = NewClient(opts)
+	if cfg.ClientStyle != "none" {
+		client = NewClient(cfg)
 	}
 
 	emitted := map[string]bool{}
@@ -60,81 +66,65 @@ func GenerateAll(p *protogen.Plugin, c *naming.Options, opts *Options) error {
 		return err
 	}
 
-	for _, f := range resolved.Files {
-		if c.EmptyFiles == "skip" && f.IsEmpty() {
+	for _, fp := range plans.Files {
+		f := fp.Model
+		if cfg.EmptyFiles == "skip" && f.IsEmpty() {
 			continue
 		}
 
-		file, render := types.Generate(f)
+		file, render := types.Generate(fp)
 
 		body := ""
 		if client != nil {
-			body = client.Generate(f, render)
+			body = client.Generate(fp, render)
 		}
 
-		if err := checkReservedNames(f, reservedNames(render, client, body), opts); err != nil {
+		if err := checkReservedNames(fp, cfg); err != nil {
 			return err
 		}
 
-		// The alias follows the declarations that use it. A type alias may be
-		// referenced before its declaration, so this placement is only for
-		// readability.
-		if render.WritesJSONAlias() {
-			if !file.Empty() {
-				file.P("")
-			}
-			render.WriteJSONAlias()
-		}
-
-		if body != "" {
-			if !file.Empty() {
-				file.P("")
-			}
-			if client.WroteMethod() {
-				WriteTransportTypes(file)
-				file.P("")
-			}
-			if client.NeedsEncodePathSegments() {
-				file.PVerbatim(encodePathSegmentsHelper)
-				file.P("")
-			}
-			file.PVerbatim(body)
-		}
-
-		if err := emit(c.OutputFile(f.ProtoPath), file.WriteString()); err != nil {
+		writeSections(file, fp, body)
+		if err := emit(fp.OutputFile, file.WriteString()); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// reservedNames lists the identifiers the generated preamble declares in a
-// file, so checkReservedNames can reject a proto declaration that would collide
-// with one.
-func reservedNames(render *Renderer, client *ClientGenerator, body string) map[string]bool {
-	reserved := map[string]bool{}
-	if render.WritesJSONAlias() {
-		reserved["JsonValue"] = true
+// writeSections assembles the final file from the plan: type declarations, the
+// JsonValue alias they may reference, the transport and path helpers in their
+// fixed order, then the client body. Blank lines separate sections only when
+// the preceding section is non-empty.
+func writeSections(file *codegen.File, fp *plan.FilePlan, body string) {
+	if fp.HasHelper(codegen.HelperJSONValue) {
+		if !file.Empty() {
+			file.P("")
+		}
+		codegen.WriteHelper(file, codegen.HelperJSONValue)
 	}
-	if body == "" || client == nil {
-		return reserved
+	if body == "" {
+		return
 	}
-	if client.WroteMethod() {
-		reserved["HttpRequest"] = true
-		reserved["HttpRequestOptions"] = true
-		reserved["HttpCallOptions"] = true
+	if !file.Empty() {
+		file.P("")
 	}
-	if client.NeedsEncodePathSegments() {
-		reserved["encodePathSegments"] = true
+	for _, kind := range fp.Helpers {
+		if kind == codegen.HelperJSONValue {
+			continue
+		}
+		codegen.WriteHelper(file, kind)
+		file.P("")
 	}
-	return reserved
+	file.PVerbatim(body)
 }
 
 // checkReservedNames fails generation when a proto declaration would shadow a
 // fixed helper of the same name. The helper names cannot move, and a duplicate
 // declaration is a TypeScript compile error, so the proto has to rename its
 // declaration instead of silently producing a broken file.
-func checkReservedNames(f *model.File, reserved map[string]bool, opts *Options) error {
+func checkReservedNames(fp *plan.FilePlan, cfg *config.Options) error {
+	f := fp.Model
+	reserved := fp.ReservedNames()
 	if len(reserved) == 0 {
 		return nil
 	}
@@ -149,7 +139,7 @@ func checkReservedNames(f *model.File, reserved map[string]bool, opts *Options) 
 	for _, svc := range f.Services {
 		declared[svc.Name] = true
 		declared[svc.FactoryName] = true
-		if opts.ClientStyle == "functions" {
+		if cfg.ClientStyle == "functions" {
 			for _, m := range svc.Methods {
 				for _, b := range m.Bindings {
 					declared[b.ClientName] = true

@@ -1,81 +1,39 @@
 package model
 
-import "google.golang.org/protobuf/reflect/protoreflect"
+import (
+	"google.golang.org/protobuf/reflect/protoreflect"
 
-// WKT classifies a well-known type. Well-known types are inlined as TypeScript
-// primitives: no file is generated for google/protobuf/*.proto and no import is
-// emitted for them.
-type WKT int
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/wkt"
+)
+
+// WKT classifies a well-known type. It is an alias so the model and the rule
+// package share one classification table.
+type WKT = wkt.Kind
 
 const (
-	// WKTNone is an ordinary message.
-	WKTNone WKT = iota
-	WKTTimestamp
-	WKTDuration
-	WKTFieldMask
-	WKTStruct
-	WKTValue
-	WKTListValue
-	WKTEmpty
-	WKTAny
-	WKTDoubleValue
-	WKTFloatValue
-	WKTInt64Value
-	WKTUInt64Value
-	WKTInt32Value
-	WKTUInt32Value
-	WKTBoolValue
-	WKTStringValue
-	WKTBytesValue
+	WKTNone        = wkt.None
+	WKTTimestamp   = wkt.Timestamp
+	WKTDuration    = wkt.Duration
+	WKTFieldMask   = wkt.FieldMask
+	WKTStruct      = wkt.Struct
+	WKTValue       = wkt.Value
+	WKTListValue   = wkt.ListValue
+	WKTEmpty       = wkt.Empty
+	WKTAny         = wkt.Any
+	WKTDoubleValue = wkt.DoubleValue
+	WKTFloatValue  = wkt.FloatValue
+	WKTInt64Value  = wkt.Int64Value
+	WKTUInt64Value = wkt.UInt64Value
+	WKTInt32Value  = wkt.Int32Value
+	WKTUInt32Value = wkt.UInt32Value
+	WKTBoolValue   = wkt.BoolValue
+	WKTStringValue = wkt.StringValue
+	WKTBytesValue  = wkt.BytesValue
 )
 
 // ClassifyMessage reports the well-known-type flavour of a message.
 func ClassifyMessage(msg protoreflect.MessageDescriptor) WKT {
-	if msg == nil {
-		return WKTNone
-	}
-	return messageWKT[string(msg.FullName())]
-}
-
-var messageWKT = map[string]WKT{
-	"google.protobuf.Timestamp":   WKTTimestamp,
-	"google.protobuf.Duration":    WKTDuration,
-	"google.protobuf.FieldMask":   WKTFieldMask,
-	"google.protobuf.Struct":      WKTStruct,
-	"google.protobuf.Value":       WKTValue,
-	"google.protobuf.ListValue":   WKTListValue,
-	"google.protobuf.Empty":       WKTEmpty,
-	"google.protobuf.Any":         WKTAny,
-	"google.protobuf.DoubleValue": WKTDoubleValue,
-	"google.protobuf.FloatValue":  WKTFloatValue,
-	"google.protobuf.Int64Value":  WKTInt64Value,
-	"google.protobuf.UInt64Value": WKTUInt64Value,
-	"google.protobuf.Int32Value":  WKTInt32Value,
-	"google.protobuf.UInt32Value": WKTUInt32Value,
-	"google.protobuf.BoolValue":   WKTBoolValue,
-	"google.protobuf.StringValue": WKTStringValue,
-	"google.protobuf.BytesValue":  WKTBytesValue,
-}
-
-// IsWrapper reports whether the WKT is one of the google.protobuf.*Value
-// wrappers, which map to `T | null` rather than to a named type.
-func (w WKT) IsWrapper() bool {
-	switch w {
-	case WKTDoubleValue, WKTFloatValue, WKTInt64Value, WKTUInt64Value,
-		WKTInt32Value, WKTUInt32Value, WKTBoolValue, WKTStringValue, WKTBytesValue:
-		return true
-	}
-	return false
-}
-
-// NeedsJsonValue reports whether rendering this type requires the JsonValue
-// helper alias.
-func (w WKT) NeedsJsonValue() bool {
-	switch w {
-	case WKTStruct, WKTValue, WKTListValue:
-		return true
-	}
-	return false
+	return wkt.Classify(msg)
 }
 
 // IsNullValue reports whether an enum is google.protobuf.NullValue, which maps to

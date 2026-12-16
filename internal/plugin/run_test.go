@@ -9,15 +9,9 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/pluginpb"
 
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/naming"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/config"
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/plugin"
 )
-
-// stubSetter accepts no plugin parameters, which is enough for the contract
-// layer tests here.
-type stubSetter struct{}
-
-func (stubSetter) Set(string, string) (bool, error) { return false, nil }
 
 func minimalRequest(parameter string) *pluginpb.CodeGeneratorRequest {
 	fd := &descriptorpb.FileDescriptorProto{
@@ -41,7 +35,7 @@ func noopGenerate(*protogen.Plugin) error { return nil }
 // parameter value must be reported through CodeGeneratorResponse.error, not by
 // exiting non-zero. Handle returning normally is the assertion.
 func TestHandleUserErrorsGoIntoTheResponse(t *testing.T) {
-	resp := plugin.Handle(minimalRequest("long_type=bigint"), naming.DefaultOptions(), stubSetter{}, noopGenerate)
+	resp := plugin.Handle(minimalRequest("long_type=bigint"), config.Default(), noopGenerate)
 
 	if !strings.Contains(resp.GetError(), "long_type") {
 		t.Fatalf("expected a long_type error in the response, got %q", resp.GetError())
@@ -52,7 +46,7 @@ func TestHandleUserErrorsGoIntoTheResponse(t *testing.T) {
 }
 
 func TestHandleUnknownParameterIsAUserError(t *testing.T) {
-	resp := plugin.Handle(minimalRequest("no_such_param=1"), naming.DefaultOptions(), stubSetter{}, noopGenerate)
+	resp := plugin.Handle(minimalRequest("no_such_param=1"), config.Default(), noopGenerate)
 
 	if !strings.Contains(resp.GetError(), "unknown parameter") {
 		t.Fatalf("expected an unknown-parameter error in the response, got %q", resp.GetError())
@@ -63,8 +57,8 @@ func TestHandleUnknownParameterIsAUserError(t *testing.T) {
 // parameters: the mapping must reach the contract, and the synthetic M entries
 // added by prepareRequest must not.
 func TestHandleRecordsModuleMappings(t *testing.T) {
-	c := naming.DefaultOptions()
-	plugin.Handle(minimalRequest("Ma.proto=@acme/a;apkg"), c, stubSetter{}, noopGenerate)
+	c := config.Default()
+	plugin.Handle(minimalRequest("Ma.proto=@acme/a;apkg"), c, noopGenerate)
 
 	if got := c.ModuleMap["a.proto"]; got != "@acme/a" {
 		t.Errorf("ModuleMap[a.proto] = %q, want @acme/a (package suffix dropped)", got)
@@ -75,8 +69,8 @@ func TestHandleRecordsModuleMappings(t *testing.T) {
 }
 
 func TestHandleDeclaresEditionsOnSuccess(t *testing.T) {
-	c := naming.DefaultOptions()
-	resp := plugin.Handle(minimalRequest(""), c, stubSetter{}, noopGenerate)
+	c := config.Default()
+	resp := plugin.Handle(minimalRequest(""), c, noopGenerate)
 
 	features := resp.GetSupportedFeatures()
 	if features&uint64(pluginpb.CodeGeneratorResponse_FEATURE_SUPPORTS_EDITIONS) == 0 {

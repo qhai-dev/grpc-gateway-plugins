@@ -7,24 +7,23 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/pluginpb"
 
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/config"
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/generator"
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/naming"
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/plugin"
 )
 
 // runRequest feeds a request through the real entry point: parameter parsing
 // (including M mappings), descriptor preparation, model construction, rendering and
 // response assembly. No step of the production path is simulated.
-func runRequest(t *testing.T, req *pluginpb.CodeGeneratorRequest, parameter string, mutate func(*generator.Options)) *pluginpb.CodeGeneratorResponse {
+func runRequest(t *testing.T, req *pluginpb.CodeGeneratorRequest, parameter string, mutate func(*config.Options)) *pluginpb.CodeGeneratorResponse {
 	t.Helper()
 
 	req.Parameter = proto.String(parameter)
-	c := naming.DefaultOptions()
-	opts := generator.DefaultOptions()
+	cfg := config.Default()
 	if mutate != nil {
-		mutate(opts)
+		mutate(cfg)
 	}
-	return plugin.Handle(req, c, opts, func(p *protogen.Plugin) error {
-		return generator.GenerateAll(p, c, opts)
+	return plugin.Handle(req, cfg, func(p *protogen.Plugin) error {
+		return generator.GenerateAll(p, cfg)
 	})
 }

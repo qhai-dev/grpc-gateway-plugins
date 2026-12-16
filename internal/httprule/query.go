@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	"google.golang.org/protobuf/reflect/protoreflect"
+
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/wkt"
 )
 
 // Leaf is one query-encodable leaf field reached from the request root.
@@ -23,6 +25,9 @@ type Leaf struct {
 // QueryLeaves collects the leaf fields of msg that the gateway can populate from
 // query parameters, excluding everything bound by boundPaths (the path
 // template's variables) and covered by body.
+//
+// boundPaths and body must already be in canonical proto field names; the model
+// canonicalizes every annotation path before calling QueryLeaves.
 //
 // The traversal mirrors runtime.PopulateQueryParameters:
 //
@@ -91,7 +96,7 @@ func collect(
 		switch {
 		case f.IsMap():
 			leaf := Leaf{Path: fp, Field: f, ParentPath: fieldPrefix}
-			if f.MapValue().Kind() == protoreflect.MessageKind && !IsWKTQueryLeaf(f.MapValue().Message()) {
+			if f.MapValue().Kind() == protoreflect.MessageKind && !wkt.IsQueryLeaf(f.MapValue().Message()) {
 				leaf.SkipReason = fmt.Sprintf(
 					"map value type %s cannot be parsed by grpc-gateway from a query parameter",
 					f.MapValue().Message().FullName(),
@@ -101,7 +106,7 @@ func collect(
 
 		case f.IsList():
 			leaf := Leaf{Path: fp, Field: f, ParentPath: fieldPrefix}
-			if f.Message() != nil && !IsWKTQueryLeaf(f.Message()) {
+			if f.Message() != nil && !wkt.IsQueryLeaf(f.Message()) {
 				leaf.SkipReason = fmt.Sprintf(
 					"repeated message type %s cannot be parsed by grpc-gateway from a query parameter",
 					f.Message().FullName(),
@@ -109,7 +114,7 @@ func collect(
 			}
 			*leaves = append(*leaves, leaf)
 
-		case f.Message() != nil && !IsWKTQueryLeaf(f.Message()):
+		case f.Message() != nil && !wkt.IsQueryLeaf(f.Message()):
 			if err := collect(f.Message(), fp, skip, visited, leaves); err != nil {
 				return err
 			}
@@ -128,53 +133,4 @@ func excluded(fp FieldPath, skip []FieldPath) bool {
 		}
 	}
 	return false
-}
-
-// wktQueryLeaves lists the well-known types the gateway parses from a single
-// query string. Flattening them would emit parameters the gateway cannot read.
-var wktQueryLeaves = map[string]bool{
-	"google.protobuf.Timestamp":   true,
-	"google.protobuf.Duration":    true,
-	"google.protobuf.FieldMask":   true,
-	"google.protobuf.Any":         true,
-	"google.protobuf.Empty":       true,
-	"google.protobuf.Struct":      true,
-	"google.protobuf.Value":       true,
-	"google.protobuf.ListValue":   true,
-	"google.protobuf.DoubleValue": true,
-	"google.protobuf.FloatValue":  true,
-	"google.protobuf.Int64Value":  true,
-	"google.protobuf.UInt64Value": true,
-	"google.protobuf.Int32Value":  true,
-	"google.protobuf.UInt32Value": true,
-	"google.protobuf.BoolValue":   true,
-	"google.protobuf.StringValue": true,
-	"google.protobuf.BytesValue":  true,
-}
-
-// IsWKTQueryLeaf reports whether a well-known type is a single query value.
-func IsWKTQueryLeaf(msg protoreflect.MessageDescriptor) bool {
-	return msg != nil && wktQueryLeaves[string(msg.FullName())]
-}
-
-// EnsureLeavesAreConsistent is a self-check: every leaf path must resolve by
-// walking proto field names from the request root.
-func EnsureLeavesAreConsistent(msg protoreflect.MessageDescriptor, leaves []Leaf) error {
-	for _, leaf := range leaves {
-		current := msg
-		for i, name := range leaf.Path {
-			f := lookupField(current, name)
-			if f == nil {
-				return fmt.Errorf("leaf %q: field %q not found in %s", leaf.Path, name, current.FullName())
-			}
-			if i == len(leaf.Path)-1 {
-				break
-			}
-			if f.Message() == nil {
-				return fmt.Errorf("leaf %q: %q is not a message", leaf.Path, name)
-			}
-			current = f.Message()
-		}
-	}
-	return nil
 }

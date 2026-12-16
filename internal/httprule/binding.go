@@ -22,6 +22,9 @@ type Rule struct {
 //
 // Nested additional_bindings are ignored, matching the gateway: the field is not
 // recursive in the proto definition and the gateway only reads one level.
+//
+// Rules parses syntax only. Field resolution and canonicalization happen once in
+// the model, against the request/response descriptors.
 func Rules(method protoreflect.MethodDescriptor) ([]*Rule, error) {
 	opts := method.Options()
 	if opts == nil || !proto.HasExtension(opts, annotations.E_Http) {
@@ -101,62 +104,10 @@ func buildRule(method protoreflect.MethodDescriptor, httpMethod, path string, ru
 		return nil, fmt.Errorf("%s: http rule %d: response_body: %w", method.FullName(), index+1, err)
 	}
 
-	// Validate that every bound path names a real field: a typo in the proto
-	// annotation should fail generation, not produce a broken URL at runtime.
-	for _, v := range tmpl.Variables() {
-		if err := validatePath(method.Input(), v.FieldPath); err != nil {
-			return nil, fmt.Errorf("%s: http rule %d: path %q: %w", method.FullName(), index+1, path, err)
-		}
-	}
-	if !body.Empty() && !body.IsRoot() {
-		if err := validatePath(method.Input(), body); err != nil {
-			return nil, fmt.Errorf("%s: http rule %d: body: %w", method.FullName(), index+1, err)
-		}
-	}
-	if !responseBody.Empty() {
-		if err := validatePath(method.Output(), responseBody); err != nil {
-			return nil, fmt.Errorf("%s: http rule %d: response_body: %w", method.FullName(), index+1, err)
-		}
-	}
-
 	return &Rule{
 		Method:       httpMethod,
 		Template:     tmpl,
 		Body:         body,
 		ResponseBody: responseBody,
 	}, nil
-}
-
-// validatePath walks a field path through a message descriptor, requiring every
-// hop except the last to be a singular message field.
-func validatePath(msg protoreflect.MessageDescriptor, path FieldPath) error {
-	if msg == nil {
-		return fmt.Errorf("no message to resolve %q against", path)
-	}
-	current := msg
-	for i, name := range path {
-		if name == "*" {
-			return nil
-		}
-		field := lookupField(current, name)
-		if field == nil {
-			return fmt.Errorf("field %q not found in %s", name, current.FullName())
-		}
-		if i == len(path)-1 {
-			return nil
-		}
-		if field.Message() == nil || field.IsList() || field.IsMap() {
-			return fmt.Errorf("field %q in %s is not a singular message", name, current.FullName())
-		}
-		current = field.Message()
-	}
-	return nil
-}
-
-func lookupField(msg protoreflect.MessageDescriptor, name string) protoreflect.FieldDescriptor {
-	fields := msg.Fields()
-	if f := fields.ByName(protoreflect.Name(name)); f != nil {
-		return f
-	}
-	return fields.ByJSONName(name)
 }

@@ -9,8 +9,8 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/pluginpb"
 
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/config"
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/generator"
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/naming"
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/plugin"
 )
 
@@ -36,10 +36,9 @@ func TestNestedTypeNameCollisionFails(t *testing.T) {
 		ProtoFile:      []*descriptorpb.FileDescriptorProto{file},
 	}
 
-	c := naming.DefaultOptions()
-	opts := generator.DefaultOptions()
-	resp := plugin.Handle(req, c, opts, func(p *protogen.Plugin) error {
-		return generator.GenerateAll(p, c, opts)
+	cfg := config.Default()
+	resp := plugin.Handle(req, cfg, func(p *protogen.Plugin) error {
+		return generator.GenerateAll(p, cfg)
 	})
 
 	got := resp.GetError()
