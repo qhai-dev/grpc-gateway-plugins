@@ -65,6 +65,29 @@ func Access(name string) string {
 	return "[" + Quote(name) + "]"
 }
 
+// AccessChain renders a property chain rooted at root. The first hop uses
+// codegen.Access and later hops use optional chaining, because every singular
+// field in the generated types is optional.
+func AccessChain(root string, hops []string) string {
+	var b strings.Builder
+	b.WriteString(root)
+	for i, hop := range hops {
+		if i == 0 {
+			b.WriteString(Access(hop))
+			continue
+		}
+		b.WriteString("?.")
+		if IsIdentifier(hop) {
+			b.WriteString(hop)
+		} else {
+			b.WriteByte('[')
+			b.WriteString(Quote(hop))
+			b.WriteByte(']')
+		}
+	}
+	return b.String()
+}
+
 // JSDoc renders proto leading comments as a JSDoc block, one source line per
 // output line. indent is prepended to every line. It returns "" when there is no
 // comment text.

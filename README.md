@@ -24,13 +24,17 @@ is never generated, even when Buf runs with `include_imports`.
 
 ```
 main.go                  protocol entry point: request in, response out
-internal/plugin          parameter parsing, request preparation, protoc protocol
-internal/naming          output paths, naming and the parameters that shape them
+internal/config          every protoc parameter in one Options value
+internal/plugin          request preparation and the protoc protocol boundary
+internal/naming          output paths, type/field names and import specifiers
+internal/wkt             well-known type classification
 internal/httprule        google.api.http templates, bodies and query leaves
-internal/model           the resolved data model both renderers consume
-internal/generator       types and client renderers, plus type expressions
-internal/codegen         deterministic TypeScript output writer
+internal/model           resolved proto model: canonical field identity, bindings, access chains
+internal/plan            per-file rendering plan: imports, helpers, reserved names, query encoding
+internal/generator       pure TypeScript renderers consuming the model and plan
+internal/codegen         TypeScript syntax, fixed helpers, transport contract, output writer
 examples/bookstore       a full API, its generated output and a fetch transport
+examples/quickstart      a minimal CRUD API, its generated output and injected transport
 third_party/             vendored reference generators
 ```
 

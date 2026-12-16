@@ -6,15 +6,16 @@ import (
 	"google.golang.org/protobuf/reflect/protoreflect"
 
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/codegen"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/config"
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/model"
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/naming"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/plan"
 )
 
 // TypesGenerator renders the message and enum declarations of one proto file
 // into the file that will also carry its HTTP client.
 type TypesGenerator struct {
-	contract *naming.Options
-	opts     *Options
+	cfg *config.Options
 
 	file   *codegen.File
 	render *Renderer
@@ -24,16 +25,20 @@ type TypesGenerator struct {
 }
 
 // NewTypesGenerator starts a types generator.
-func NewTypesGenerator(c *naming.Options, opts *Options) *TypesGenerator {
-	return &TypesGenerator{contract: c, opts: opts}
+func NewTypesGenerator(cfg *config.Options) *TypesGenerator {
+	return &TypesGenerator{cfg: cfg}
 }
 
 // Generate writes the type declarations for one proto file and returns the file
-// plus the renderer bound to it. The client generator reuses both, so a service
-// signature references a sibling type by its local name and imports stay in one
-// place.
-func (g *TypesGenerator) Generate(f *model.File) (*codegen.File, *Renderer) {
+// plus the renderer bound to it. The plan supplies the imports and helper
+// decisions; the client generator reuses the renderer, so a service signature
+// references a sibling type by its local name and imports stay in one place.
+func (g *TypesGenerator) Generate(fp *plan.FilePlan) (*codegen.File, *Renderer) {
+	f := fp.Model
 	g.file = codegen.NewFile(naming.Header(pluginName, f.ProtoPath))
+	for _, imp := range fp.Imports {
+		g.file.AddImport(imp.Module, imp.Alias)
+	}
 	g.local = map[protoreflect.FullName]string{}
 
 	for _, m := range allMessages(f.Messages) {
@@ -42,7 +47,7 @@ func (g *TypesGenerator) Generate(f *model.File) (*codegen.File, *Renderer) {
 	for _, e := range allEnums(f) {
 		g.local[e.FullName] = e.TSName
 	}
-	g.render = NewRenderer(g.contract, g.file, f.ProtoPath, g.local)
+	g.render = NewRenderer(g.cfg, fp, g.local)
 
 	wrote := false
 	for _, e := range f.Enums {
@@ -67,7 +72,7 @@ func (g *TypesGenerator) Generate(f *model.File) (*codegen.File, *Renderer) {
 func (g *TypesGenerator) writeEnum(e *model.Enum) {
 	g.comment(e.Comment, g.file.Depth())
 
-	switch g.opts.EnumStyle {
+	switch g.cfg.EnumStyle {
 	case "const":
 		g.file.P("export const %s = {", e.TSName)
 		g.file.Indent(func() {
@@ -109,7 +114,7 @@ func (g *TypesGenerator) writeEnum(e *model.Enum) {
 func (g *TypesGenerator) writeMessage(m *model.Message) {
 	g.comment(m.Comment, g.file.Depth())
 
-	if g.opts.OneofStyle == "union" && len(m.Oneofs) > 0 {
+	if g.cfg.OneofStyle == "union" && len(m.Oneofs) > 0 {
 		g.writeOneofUnion(m)
 	} else {
 		g.writeFlatObject(m)
@@ -271,7 +276,7 @@ func (g *TypesGenerator) fieldType(f *model.Field) string {
 
 // comment writes a JSDoc block at the current indent level.
 func (g *TypesGenerator) comment(text string, depth int) {
-	if !g.opts.EmitComment {
+	if !g.cfg.EmitComment {
 		return
 	}
 	doc := codegen.JSDoc(text, strings.Repeat("  ", depth))

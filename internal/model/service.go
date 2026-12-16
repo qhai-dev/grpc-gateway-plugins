@@ -54,12 +54,24 @@ type Binding struct {
 	ResponseBody httprule.FieldPath
 	// ResponseBodyAccess is its resolved access chain from the response message.
 	ResponseBodyAccess *Access
+	// Segments is the parsed path template with every variable resolved to a
+	// PathVariable. Rendering the URL walks this list; there is no lookup back
+	// from template text to the resolved model.
+	Segments []BindingSegment
 	// PathVariables are the resolved template variables, in path order.
 	PathVariables []*PathVariable
 	QueryFields   []*QueryField
 	IsPrimary     bool
 	// ClientName is the generated method name for this binding.
 	ClientName string
+}
+
+// BindingSegment is one path segment: either a literal or a resolved variable.
+type BindingSegment struct {
+	// Literal is the fixed text of a literal segment; empty when Variable is set.
+	Literal string
+	// Variable is the resolved variable of this segment, or nil for a literal.
+	Variable *PathVariable
 }
 
 // PathVariable is one path template variable with its access chain resolved.

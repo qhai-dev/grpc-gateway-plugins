@@ -13,9 +13,10 @@ from its own directory.
 - Copied as a working tree without `.git`.
 
 On 2026-12-12 the committed side-by-side outputs were removed; regenerate them
-with the pinned upstream commit if needed.
-Its architecture is written up in
-[`../docs/protoc-gen-grpc-gateway-ts-architecture.html`](../docs/protoc-gen-grpc-gateway-ts-architecture.html).
+with the pinned upstream commit if needed. It builds an intermediate registry
+and renders templates into a shared `fetch.pb.ts` runtime plus per-proto
+clients; this repository instead emits self-contained per-proto files and takes
+the transport as an injected `HttpRequest` function.
 
 ## protoc-gen-typescript-http
 
@@ -25,7 +26,8 @@ Its architecture is written up in
 - Copied as a working tree without `.git`.
 
 Kratos's generator, vendored as a reference for its HTTP-client output shape.
-It emits a single `.ts` per proto containing types plus a transport (based on
-the WHATWG `fetch` API), which is the model this repository deliberately parts
-with: here the types are generated and the transport is an application-supplied
-`HttpClient` interface.
+It emits one `index.ts` per proto package containing the types plus an inline
+`ClientTransport` (WHATWG `fetch`, SSE and WebSocket), which is the model this
+repository deliberately parts with: here each proto gets its own `.pb.gw.ts`
+holding the types and a client that accepts an application-supplied
+`HttpRequest`; no runtime transport is generated.

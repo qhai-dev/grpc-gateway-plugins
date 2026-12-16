@@ -7,28 +7,14 @@ import (
 	"google.golang.org/protobuf/compiler/protogen"
 	"google.golang.org/protobuf/reflect/protoreflect"
 
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/config"
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/httprule"
 	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/naming"
 )
 
-// BuildOptions tunes model construction for the client generator.
-type BuildOptions struct {
-	// Services enables service and google.api.http resolution. It is false for
-	// client_style=none, where a types-only run must not fail on an annotation it
-	// never uses.
-	Services bool
-	// AdditionalBindings is "ignore" or "methods".
-	AdditionalBindings string
-	// StrictHTTP errors on methods without a google.api.http rule.
-	StrictHTTP bool
-	// Streaming is "skip" or "error".
-	Streaming string
-}
-
 // Builder resolves protogen descriptors into a Model.
 type Builder struct {
-	contract *naming.Options
-	opts     BuildOptions
+	cfg *config.Options
 	model    *Model
 
 	// generated marks the files that will produce output. A name collision only
@@ -42,10 +28,9 @@ type Builder struct {
 }
 
 // NewBuilder starts a builder.
-func NewBuilder(c *naming.Options, opts BuildOptions) *Builder {
+func NewBuilder(cfg *config.Options) *Builder {
 	return &Builder{
-		contract:  c,
-		opts:      opts,
+		cfg:       cfg,
 		generated: map[*File]bool{},
 		names:     map[*File]map[string]protoreflect.FullName{},
 		model: &Model{
@@ -77,7 +62,7 @@ func (b *Builder) Build(gen *protogen.Plugin) (*Model, error) {
 			OutputBase: naming.FileBase(f.Desc.Path()),
 		}
 		files[f.Desc.Path()] = file
-		if f.Generate && !b.contract.SkipProto(f.Desc.Path()) {
+		if f.Generate && !naming.SkipProto(f.Desc.Path()) {
 			b.model.Files = append(b.model.Files, file)
 			b.generated[file] = true
 		}
@@ -101,7 +86,7 @@ func (b *Builder) Build(gen *protogen.Plugin) (*Model, error) {
 	// Pass 3: fill in fields for generated files only.
 	for _, file := range b.model.Files {
 		b.resolveFile(file)
-		if !b.opts.Services {
+		if b.cfg.ClientStyle == "none" {
 			continue
 		}
 		if err := b.resolveServices(file); err != nil {
@@ -116,7 +101,7 @@ func (b *Builder) Build(gen *protogen.Plugin) (*Model, error) {
 func (b *Builder) indexEnum(pe *protogen.Enum, file *File, scope []string) {
 	parts := append(append([]string{}, scope...), string(pe.Desc.Name()))
 	e := &Enum{
-		TSName:   b.contract.TypeName(parts),
+		TSName:   naming.TypeName(b.cfg, parts),
 		FullName: pe.Desc.FullName(),
 		File:     file,
 		Proto:    pe,
@@ -139,7 +124,7 @@ func (b *Builder) indexMessage(pm *protogen.Message, file *File, scope []string)
 	}
 	parts := append(append([]string{}, scope...), string(pm.Desc.Name()))
 	m := &Message{
-		TSName:   b.contract.TypeName(parts),
+		TSName:   naming.TypeName(b.cfg, parts),
 		FullName: pm.Desc.FullName(),
 		WKT:      ClassifyMessage(pm.Desc),
 		File:     file,
@@ -238,7 +223,7 @@ func (b *Builder) resolveMessage(pm *protogen.Message) *Message {
 
 	for _, pf := range pm.Fields {
 		f := &Field{
-			Name:      b.contract.FieldName(pf.Desc.JSONName(), string(pf.Desc.Name())),
+			Name:      naming.FieldName(b.cfg, pf.Desc.JSONName(), string(pf.Desc.Name())),
 			ProtoName: string(pf.Desc.Name()),
 			JSONName:  pf.Desc.JSONName(),
 			Comment:   string(pf.Comments.Leading),
@@ -333,7 +318,7 @@ func (b *Builder) buildMethod(pm *protogen.Method, used map[string]int) (*Method
 	base := string(pm.Desc.Name())
 
 	if m.Streaming {
-		if b.opts.Streaming == "error" {
+		if b.cfg.Streaming == "error" {
 			return nil, fmt.Errorf("streaming RPCs are not supported in v1 (streaming=error)")
 		}
 		m.SkipReason = "streaming RPC: not supported in v1"
@@ -346,7 +331,7 @@ func (b *Builder) buildMethod(pm *protogen.Method, used map[string]int) (*Method
 		return nil, err
 	}
 	if len(rules) == 0 {
-		if b.opts.StrictHTTP {
+		if b.cfg.StrictHTTP {
 			return nil, fmt.Errorf("missing google.api.http annotation (strict_http=true)")
 		}
 		m.SkipReason = "no google.api.http annotation"
@@ -354,8 +339,32 @@ func (b *Builder) buildMethod(pm *protogen.Method, used map[string]int) (*Method
 		return m, nil
 	}
 
+	// Canonicalize every annotation path to proto field names before anything
+	// downstream (query exclusion, access resolution) compares paths.
+	for i, rule := range rules {
+		tmpl, err := canonicalTemplate(pm.Desc.Input(), rule.Template, pm.Desc, i)
+		if err != nil {
+			return nil, err
+		}
+		rule.Template = tmpl
+		if !rule.Body.Empty() && !rule.Body.IsRoot() {
+			body, err := canonicalFieldPath(pm.Desc.Input(), rule.Body)
+			if err != nil {
+				return nil, fmt.Errorf("%s: http rule %d: body: %w", pm.Desc.FullName(), i+1, err)
+			}
+			rule.Body = body
+		}
+		if !rule.ResponseBody.Empty() {
+			responseBody, err := canonicalFieldPath(pm.Desc.Output(), rule.ResponseBody)
+			if err != nil {
+				return nil, fmt.Errorf("%s: http rule %d: response_body: %w", pm.Desc.FullName(), i+1, err)
+			}
+			rule.ResponseBody = responseBody
+		}
+	}
+
 	limit := len(rules)
-	if b.opts.AdditionalBindings != "methods" {
+	if b.cfg.AdditionalBindings != "methods" {
 		limit = 1
 	}
 
@@ -379,18 +388,27 @@ func (b *Builder) buildMethod(pm *protogen.Method, used map[string]int) (*Method
 			binding.Body = rule.Body
 		}
 
-		// Resolve every access chain up front so templates only render strings.
-		for _, v := range rule.Template.Variables() {
+		// Resolve every access chain up front and pair each template segment
+		// with its resolved variable, so rendering never looks a variable back
+		// up by path spelling.
+		for _, seg := range rule.Template.Segments {
+			if seg.Variable == nil {
+				binding.Segments = append(binding.Segments, BindingSegment{Literal: seg.Literal})
+				continue
+			}
+			v := seg.Variable
 			acc, err := b.ResolveAccess(pm.Desc.Input(), v.FieldPath)
 			if err != nil {
 				return nil, err
 			}
-			binding.PathVariables = append(binding.PathVariables, &PathVariable{
+			pv := &PathVariable{
 				FieldPath: v.FieldPath,
 				Access:    acc,
 				MultiSeg:  v.MultiSeg,
 				Literal:   fixedSubTemplate(v.SubSegments),
-			})
+			}
+			binding.PathVariables = append(binding.PathVariables, pv)
+			binding.Segments = append(binding.Segments, BindingSegment{Variable: pv})
 		}
 		if !binding.BodyAll && !binding.Body.Empty() {
 			acc, err := b.ResolveAccess(pm.Desc.Input(), binding.Body)
@@ -431,6 +449,77 @@ func (b *Builder) buildMethod(pm *protogen.Method, used map[string]int) (*Method
 
 	m.ClientName = m.Bindings[0].ClientName
 	return m, nil
+}
+
+// resolveFields resolves path against msg. Each hop may be spelled as a proto
+// field name or a JSON field name; the returned descriptors are the single
+// source of field identity for path, body, response_body and query resolution.
+func resolveFields(msg protoreflect.MessageDescriptor, path []string) ([]protoreflect.FieldDescriptor, error) {
+	if msg == nil {
+		return nil, fmt.Errorf("no message to resolve %q against", path)
+	}
+	out := make([]protoreflect.FieldDescriptor, 0, len(path))
+	current := msg
+	for i, name := range path {
+		fd := current.Fields().ByName(protoreflect.Name(name))
+		if fd == nil {
+			fd = current.Fields().ByJSONName(name)
+		}
+		if fd == nil {
+			return nil, fmt.Errorf("field %q not found in %s", name, current.FullName())
+		}
+		out = append(out, fd)
+		if i == len(path)-1 {
+			return out, nil
+		}
+		if fd.Message() == nil || fd.IsList() || fd.IsMap() {
+			return nil, fmt.Errorf("field %q in %s is not a singular message", name, current.FullName())
+		}
+		current = fd.Message()
+	}
+	return out, nil
+}
+
+// canonicalFieldPath resolves raw and rewrites it in proto field names. A "*"
+// segment is a wildcard and is kept as-is, matching the gateway.
+func canonicalFieldPath(msg protoreflect.MessageDescriptor, raw httprule.FieldPath) (httprule.FieldPath, error) {
+	for _, name := range raw {
+		if name == "*" {
+			return raw, nil
+		}
+	}
+	fds, err := resolveFields(msg, []string(raw))
+	if err != nil {
+		return nil, err
+	}
+	out := make(httprule.FieldPath, len(fds))
+	for i, fd := range fds {
+		out[i] = string(fd.Name())
+	}
+	return out, nil
+}
+
+// canonicalTemplate clones t with every variable field path in proto names and
+// re-validates the template after canonicalization.
+func canonicalTemplate(msg protoreflect.MessageDescriptor, t *httprule.Template, method protoreflect.MethodDescriptor, index int) (*httprule.Template, error) {
+	out := &httprule.Template{Verb: t.Verb, Raw: t.Raw, Segments: make([]httprule.Segment, len(t.Segments))}
+	for i, seg := range t.Segments {
+		if seg.Variable == nil {
+			out.Segments[i] = seg
+			continue
+		}
+		v := *seg.Variable
+		canonical, err := canonicalFieldPath(msg, v.FieldPath)
+		if err != nil {
+			return nil, fmt.Errorf("%s: http rule %d: path %q: %w", method.FullName(), index+1, t.Raw, err)
+		}
+		v.FieldPath = canonical
+		out.Segments[i] = httprule.Segment{Variable: &v}
+	}
+	if err := out.Validate(); err != nil {
+		return nil, fmt.Errorf("%s: http rule %d: %w", method.FullName(), index+1, err)
+	}
+	return out, nil
 }
 
 func (b *Builder) buildQueryField(root protoreflect.MessageDescriptor, leaf httprule.Leaf) (*QueryField, error) {

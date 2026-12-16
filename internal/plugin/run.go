@@ -13,7 +13,7 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/pluginpb"
 
-	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/naming"
+	"github.com/qhai-dev/protoc-gen-grpc-gateway-typescript/internal/config"
 )
 
 // supportedFeatures are the protocol features this generator implements:
@@ -55,12 +55,11 @@ func newResponse() *pluginpb.CodeGeneratorResponse {
 //     annotations — is a user error and goes into CodeGeneratorResponse.error
 //     with exit status 0, so Buf and protoc format it as a generation error
 //     instead of a plugin crash.
-func Handle(req *pluginpb.CodeGeneratorRequest, c *naming.Options, pluginOpts OptionSetter, generate func(*protogen.Plugin) error) *pluginpb.CodeGeneratorResponse {
+func Handle(req *pluginpb.CodeGeneratorRequest, cfg *config.Options, generate func(*protogen.Plugin) error) *pluginpb.CodeGeneratorResponse {
 	// Record M<proto>=<module> from the raw parameter before anyone touches it:
 	// protogen consumes every M entry itself and never calls ParamFunc for it,
 	// so the contract would otherwise never see the mapping.
-	p := newParamSet(c, pluginOpts)
-	if err := p.applyModuleMappings(req.GetParameter()); err != nil {
+	if err := cfg.ApplyModuleMappings(req.GetParameter()); err != nil {
 		resp := newResponse()
 		resp.Error = proto.String(err.Error())
 		return resp
@@ -68,7 +67,7 @@ func Handle(req *pluginpb.CodeGeneratorRequest, c *naming.Options, pluginOpts Op
 
 	prepareRequest(req)
 
-	gen, err := protogen.Options{ParamFunc: p.Set}.New(req)
+	gen, err := protogen.Options{ParamFunc: cfg.Set}.New(req)
 	if err != nil {
 		// Parameter parsing failures surface here, so this is a user error too.
 		resp := newResponse()
@@ -79,7 +78,7 @@ func Handle(req *pluginpb.CodeGeneratorRequest, c *naming.Options, pluginOpts Op
 	gen.SupportedEditionsMinimum = minEdition
 	gen.SupportedEditionsMaximum = maxEdition
 
-	if err := c.Validate(); err != nil {
+	if err := cfg.Validate(); err != nil {
 		gen.Error(err)
 	} else if err := generate(gen); err != nil {
 		gen.Error(err)
@@ -88,12 +87,12 @@ func Handle(req *pluginpb.CodeGeneratorRequest, c *naming.Options, pluginOpts Op
 }
 
 // Run executes a plugin end to end.
-func Run(c *naming.Options, pluginOpts OptionSetter, generate func(*protogen.Plugin) error) {
+func Run(cfg *config.Options, generate func(*protogen.Plugin) error) {
 	req, err := readRequest(os.Stdin)
 	if err != nil {
 		fail(err)
 	}
-	if err := writeResponse(os.Stdout, Handle(req, c, pluginOpts, generate)); err != nil {
+	if err := writeResponse(os.Stdout, Handle(req, cfg, generate)); err != nil {
 		fail(err)
 	}
 }

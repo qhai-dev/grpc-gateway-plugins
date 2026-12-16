@@ -228,6 +228,10 @@ func parseVariable(raw string) (*Variable, error) {
 	return v, nil
 }
 
+// Validate rejects templates the gateway itself would reject, including after
+// field paths have been canonicalized to proto names.
+func (t *Template) Validate() error { return t.validate() }
+
 // validate rejects templates the gateway itself would reject.
 func (t *Template) validate() error {
 	vars := t.Variables()
