@@ -1054,7 +1054,7 @@
         <tr><td>渲染</td><td><code>internal/generator/*_test.go</code></td><td>golden 输出、类型矩阵、oneof、冲突、跳过规则。</td></tr>
         <tr><td>文本</td><td><code>internal/codegen/writer_test.go</code></td><td>import 去重与别名冲突、排序、缩进。</td></tr>
         <tr><td>协议</td><td><code>internal/plugin/run_test.go</code>、<code>params_test.go</code></td><td>错误分类、<code>M</code> 映射、editions 声明。</td></tr>
-        <tr><td>端到端</td><td><code>examples/bookstore</code></td><td>真实 proto 生成后用严格 <code>tsc</code> 编译，且输出与签入文件字节一致。</td></tr>
+        <tr><td>端到端</td><td><code>examples/axios</code>、<code>examples/ky</code></td><td>真实 proto 生成后用严格 <code>tsc</code> 编译，并分别通过 axios / ky 传输调用 mock API。</td></tr>
       </tbody>
     </table>
   </div>

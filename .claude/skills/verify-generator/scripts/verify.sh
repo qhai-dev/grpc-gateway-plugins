@@ -16,7 +16,7 @@ script_dir="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$script_dir/../../../.." && pwd)"
 plugin="$root/bin/protoc-gen-grpc-gateway-typescript"
 api_include="$root/third_party/protoc-gen-grpc-gateway-ts/integration_tests"
-tsc="$root/examples/bookstore/node_modules/typescript/bin/tsc"
+tsc="$root/examples/axios/node_modules/typescript/bin/tsc"
 
 winpath() {
   if command -v cygpath >/dev/null 2>&1; then
@@ -74,7 +74,7 @@ cmd_doctor() {
   if [ -f "$tsc" ]; then
     printf 'tsc: %s\n' "$(node "$(winpath "$tsc")" --version)"
   else
-    printf 'tsc: MISSING (run: cd examples/bookstore && npm install)\n'; ok=1
+    printf 'tsc: MISSING (run: cd examples/axios && npm install)\n'; ok=1
   fi
   if [ -x "$plugin" ]; then
     printf 'plugin binary: present at %s\n' "$plugin"
@@ -144,7 +144,7 @@ EOF
 cmd_typecheck() {
   [ "$#" -ge 1 ] || die "usage: verify.sh typecheck <run-dir>"
   local run_dir="$1"
-  [ -f "$tsc" ] || die "tsc missing; run: cd examples/bookstore && npm install"
+  [ -f "$tsc" ] || die "tsc missing; run: cd examples/axios && npm install"
   local cfg="$run_dir/tsconfig.json"
   if [ ! -f "$cfg" ]; then
     cfg="$run_dir/tsconfig.verify.json"
@@ -164,7 +164,7 @@ cmd_typecheck() {
 cmd_execute() {
   [ "$#" -ge 2 ] || die "usage: verify.sh execute <run-dir> <entry.ts>"
   local run_dir="$1" entry="$2"
-  [ -f "$tsc" ] || die "tsc missing; run: cd examples/bookstore && npm install"
+  [ -f "$tsc" ] || die "tsc missing; run: cd examples/axios && npm install"
   local cfg="$run_dir/tsconfig.execute.json"
   tsconfig_body "$run_dir" false > "$cfg"
   if [ ! -f "$run_dir/package.json" ]; then

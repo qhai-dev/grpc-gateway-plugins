@@ -1,0 +1,12 @@
+{
+  "name": "protoc-gen-grpc-gateway-typescript-examples",
+  "private": true,
+  "packageManager": "pnpm@10.15.1",
+  "scripts": {
+    "generate": "pnpm --filter @examples/proto generate",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "dev:axios": "pnpm --filter @examples/proto build && pnpm --filter @examples/axios dev",
+    "dev:ky": "pnpm --filter @examples/proto build && pnpm --filter @examples/ky dev"
+  }
+}
