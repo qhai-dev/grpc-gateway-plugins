@@ -2,14 +2,14 @@
 
 A Vite React app that uses the generated `UserService` client with a **ky**
 transport. The proto and generated client live in the workspace package
-`@examples/proto` (`../proto`):
+`@examples/apis` (`../apis`):
 
 ```
-../proto/proto/quickstart/v1/user.proto
-../proto/src/quickstart/v1/user.pb.gw.ts   generated messages + client
-../proto/src/index.ts                      package entry re-exporting the generated file
+../apis/proto/quickstart/v1/user.proto
+../apis/src/quickstart/v1/user.pb.gw.ts   generated messages + client
+../apis/src/index.ts                      package entry re-exporting the generated file
 src/transport.ts                           createKyTransport: HttpRequest via ky
-src/client.ts                              creates the generated service from @examples/proto
+src/client.ts                              creates the generated service from @examples/apis
 src/App.tsx                                buttons calling the generated methods
 mock-api.ts                                in-memory mock of the proto's HTTP routes
 ```
@@ -24,7 +24,7 @@ pnpm install
 pnpm dev:ky
 ```
 
-Or from this directory (the `dev` script builds `@examples/proto` first):
+Or from this directory (the `dev` script builds `@examples/apis` first):
 
 ```sh
 pnpm dev
@@ -43,7 +43,7 @@ The generated client only depends on `HttpRequest`, a plain function type.
 `createKyTransport` adapts ky to that shape:
 
 ```ts
-import { createUserService } from "@examples/proto";
+import { createUserService } from "@examples/apis";
 
 const users = createUserService(
   createKyTransport({
@@ -76,6 +76,6 @@ const users = createUserService(createKyTransport({ instance }));
 
 ## Scripts
 
-- `pnpm dev` — build `@examples/proto`, then start Vite with the mock API middleware.
-- `pnpm build` — build `@examples/proto`, typecheck and build to `dist/`.
+- `pnpm dev` — build `@examples/apis`, then start Vite with the mock API middleware.
+- `pnpm build` — build `@examples/apis`, typecheck and build to `dist/`.
 - `pnpm typecheck` — `tsc --noEmit`.

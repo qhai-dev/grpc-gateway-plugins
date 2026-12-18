@@ -1,5 +1,5 @@
 import axios, { type AxiosInstance, type AxiosRequestConfig } from "axios";
-import type { HttpRequest, HttpRequestOptions } from "@examples/proto";
+import type { HttpRequest, HttpRequestOptions } from "@examples/apis";
 
 export interface AxiosTransportOptions {
   /** Base URL prepended to every generated path, e.g. "https://api.example.com". */
