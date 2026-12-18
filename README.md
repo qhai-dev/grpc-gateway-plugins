@@ -33,8 +33,10 @@ internal/model           resolved proto model: canonical field identity, binding
 internal/plan            per-file rendering plan: imports, helpers, reserved names, query encoding
 internal/generator       pure TypeScript renderers consuming the model and plan
 internal/codegen         TypeScript syntax, fixed helpers, transport contract, output writer
-examples/bookstore       a full API, its generated output and a fetch transport
-examples/quickstart      a minimal CRUD API, its generated output and injected transport
+examples/                pnpm workspace: proto package plus two Vite React apps
+examples/proto           @examples/proto: proto sources and generated client, built with tsc
+examples/axios           Vite + React app wiring the generated client to an axios transport
+examples/ky              Vite + React app wiring the generated client to a ky transport
 third_party/             vendored reference generators
 ```
 
@@ -297,14 +299,16 @@ a generation error, not a broken URL at runtime.
 go test ./...
 ```
 
-The generated TypeScript is compiled by the bookstore example, whose `tsconfig`
-turns on `exactOptionalPropertyTypes` and `verbatimModuleSyntax`:
+The generated TypeScript is built and compiled by the pnpm workspace under
+`examples/`: `@examples/proto` builds the generated file with `tsc`, and the
+axios and ky Vite React apps consume the package with `exactOptionalPropertyTypes`
+and `verbatimModuleSyntax` enabled:
 
 ```sh
-cd examples/bookstore
-npm install
-npm run typecheck
+cd examples
+pnpm install
+pnpm build
 ```
 
-Regenerate the example output first with `bash examples/bookstore/generate.sh`
-when the generator changes.
+Regenerate the proto package output first with `pnpm generate` (or
+`bash examples/proto/generate.sh`) when the generator changes.
