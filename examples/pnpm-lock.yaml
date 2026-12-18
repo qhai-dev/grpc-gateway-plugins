@@ -8,11 +8,17 @@ importers:
 
   .: {}
 
+  apis:
+    devDependencies:
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   axios:
     dependencies:
-      '@examples/proto':
+      '@examples/apis':
         specifier: workspace:*
-        version: link:../proto
+        version: link:../apis
       axios:
         specifier: 1.22.0
         version: 1.22.0
@@ -44,9 +50,9 @@ importers:
 
   ky:
     dependencies:
-      '@examples/proto':
+      '@examples/apis':
         specifier: workspace:*
-        version: link:../proto
+        version: link:../apis
       ky:
         specifier: 2.3.0
         version: 2.3.0
@@ -75,12 +81,6 @@ importers:
       vite:
         specifier: 8.4.4
         version: 8.4.4(@types/node@24.19.5)
-
-  proto:
-    devDependencies:
-      typescript:
-        specifier: 5.9.3
-        version: 5.9.3
 
 packages:
 

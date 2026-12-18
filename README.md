@@ -34,7 +34,7 @@ internal/plan            per-file rendering plan: imports, helpers, reserved nam
 internal/generator       pure TypeScript renderers consuming the model and plan
 internal/codegen         TypeScript syntax, fixed helpers, transport contract, output writer
 examples/                pnpm workspace: proto package plus two Vite React apps
-examples/proto           @examples/proto: proto sources and generated client, built with tsc
+examples/apis            @examples/apis: proto sources and generated client, built with tsc
 examples/axios           Vite + React app wiring the generated client to an axios transport
 examples/ky              Vite + React app wiring the generated client to a ky transport
 third_party/             vendored reference generators
@@ -300,7 +300,7 @@ go test ./...
 ```
 
 The generated TypeScript is built and compiled by the pnpm workspace under
-`examples/`: `@examples/proto` builds the generated file with `tsc`, and the
+`examples/`: `@examples/apis` builds the generated file with `tsc`, and the
 axios and ky Vite React apps consume the package with `exactOptionalPropertyTypes`
 and `verbatimModuleSyntax` enabled:
 
@@ -311,4 +311,4 @@ pnpm build
 ```
 
 Regenerate the proto package output first with `pnpm generate` (or
-`bash examples/proto/generate.sh`) when the generator changes.
+`bash examples/apis/generate.sh`) when the generator changes.

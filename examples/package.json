@@ -3,10 +3,10 @@
   "private": true,
   "packageManager": "pnpm@10.15.1",
   "scripts": {
-    "generate": "pnpm --filter @examples/proto generate",
+    "generate": "pnpm --filter @examples/apis generate",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
-    "dev:axios": "pnpm --filter @examples/proto build && pnpm --filter @examples/axios dev",
-    "dev:ky": "pnpm --filter @examples/proto build && pnpm --filter @examples/ky dev"
+    "dev:axios": "pnpm --filter @examples/apis build && pnpm --filter @examples/axios dev",
+    "dev:ky": "pnpm --filter @examples/apis build && pnpm --filter @examples/ky dev"
   }
 }

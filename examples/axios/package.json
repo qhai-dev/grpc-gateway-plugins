@@ -4,13 +4,13 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @examples/proto build && vite",
-    "build": "pnpm --filter @examples/proto build && tsc --noEmit && vite build",
+    "dev": "pnpm --filter @examples/apis build && vite",
+    "build": "pnpm --filter @examples/apis build && tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "pnpm --filter @examples/proto build && tsc --noEmit"
+    "typecheck": "pnpm --filter @examples/apis build && tsc --noEmit"
   },
   "dependencies": {
-    "@examples/proto": "workspace:*",
+    "@examples/apis": "workspace:*",
     "axios": "1.22.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"

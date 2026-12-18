@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
-import type { User } from "@examples/proto";
+import type { User } from "@examples/apis";
 
 // An in-memory mock of the HTTP endpoints declared in user.proto. It runs as
 // Vite dev/preview middleware so the example works without a backend.

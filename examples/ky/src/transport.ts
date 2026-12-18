@@ -1,5 +1,5 @@
 import ky, { type KyInstance, type Options as KyOptions } from "ky";
-import type { HttpRequest, HttpRequestOptions } from "@examples/proto";
+import type { HttpRequest, HttpRequestOptions } from "@examples/apis";
 
 export interface KyTransportOptions {
   /** Base URL resolved against generated paths, e.g. "https://api.example.com". */

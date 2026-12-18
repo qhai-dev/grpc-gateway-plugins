@@ -1,8 +1,8 @@
-# @examples/proto
+# @examples/apis
 
 The workspace package that owns the proto contract and its generated TypeScript
 client. Both React examples depend on it with `"workspace:*"` and import
-everything from `@examples/proto`.
+everything from `@examples/apis`.
 
 ```
 proto/quickstart/v1/user.proto          source proto
@@ -18,7 +18,7 @@ From the workspace root (`examples/`):
 
 ```sh
 pnpm install
-pnpm --filter @examples/proto build     # tsc -> dist/ (types + ESM)
+pnpm --filter @examples/apis build     # tsc -> dist/ (types + ESM)
 pnpm generate                           # regenerate src/ from the proto
 ```
 

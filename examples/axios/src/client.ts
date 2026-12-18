@@ -1,4 +1,4 @@
-import { createUserService } from "@examples/proto";
+import { createUserService } from "@examples/apis";
 import { createAxiosTransport } from "./transport";
 
 // Point VITE_API_BASE_URL at a real gateway; when unset, requests go to the
