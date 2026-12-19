@@ -111,7 +111,7 @@ await GetUser(fakeSend, { id: "42" });
 
 ### 3.1 显式参数注入
 
-- 每个方法把 `send: HttpRequest` 作为第一个参数，依赖在调用点显式传入。
+- 每个方法把 `send` 作为第一个参数，依赖在调用点显式传入。unary 方法接收 `HttpRequest`，streaming 方法接收继承它的 `StreamingHttpRequest`。
 - 没有构造函数、没有实例状态、没有隐式单例；函数是纯的（除了调用 `send`）。
 - 应用可以：
   - 直接传同一个 `send`；

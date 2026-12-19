@@ -22,9 +22,9 @@ The generated client maps `body`, `response_body` and `additional_bindings` from
 Preconditions:
 
 - `verify.sh doctor` exits 0.
-- A fresh `RUN` directory exists: `RUN=$(mktemp -d)` and `mkdir -p "$RUN/proto"`, then `cp -r examples/bookstore/proto/. "$RUN/proto/"`.
+- A fresh `RUN` directory exists: `RUN=$(mktemp -d)` and `mkdir -p "$RUN/proto"`, then `cp -r .claude/skills/verify-generator/fixtures/bookstore/proto/. "$RUN/proto/"`.
 
-- **Generate both services.** Run `bash .claude/skills/verify-generator/scripts/verify.sh gen "$RUN" "$RUN/proto" "$RUN/proto" "import_extension=.js" bookstore/v1/bookstore.proto bookstore/v1/admin.proto`. `gen.log` records protoc exit 0; `generated-files.txt` lists both `.pb.gw.ts` files.
+- **Generate both services.** Run `bash .claude/skills/verify-generator/scripts/verify.sh gen "$RUN" "$RUN/proto" "$RUN/proto" "import_extension=.js" common/v1/money.proto bookstore/v1/types.proto bookstore/v1/bookstore.proto bookstore/v1/admin.proto`. `gen.log` records protoc exit 0; `generated-files.txt` lists all four `.pb.gw.ts` files.
 - **Write the driver.** Create `$RUN/driver.ts`:
 
 ```ts

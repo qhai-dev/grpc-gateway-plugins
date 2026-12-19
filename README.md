@@ -14,11 +14,16 @@ to one file:
 
 One file per proto means a service signature can name a sibling message
 directly, and the file is self-contained: it declares the fixed transport
-contract (`HttpRequest`, `HttpRequestOptions`, `HttpCallOptions`) itself, so
-there is no shared runtime module to generate or import.
+contract (`HttpRequest`, `HttpRequestOptions`, `HttpCallOptions`, and for
+streaming files `StreamingHttpRequest`) itself, so there is no shared runtime
+module to generate or import.
 
-Well-known types are inlined as TypeScript primitives, and `google/protobuf/*`
-is never generated, even when Buf runs with `include_imports`.
+Well-known types and `google.api.HttpBody` are inlined as TypeScript types.
+Their proto files, and the `google.api` annotation descriptors (`annotations`,
+`http`, `httpbody`), are never generated even when Buf runs with
+`include_imports`. Other protos, including other `google/protobuf` or
+`google/api` files, can be generated normally or mapped to an external module
+with `M<proto>=<module>`.
 
 ## Repository layout
 
@@ -30,7 +35,7 @@ internal/naming          output paths, type/field names and import specifiers
 internal/wkt             well-known type classification
 internal/httprule        google.api.http templates, bodies and query leaves
 internal/model           resolved proto model: canonical field identity, bindings, access chains
-internal/plan            per-file rendering plan: imports, helpers, reserved names, query encoding
+internal/plan            per-file rendering plan: declarations, imports, helpers, reserved names, method names, query encoding
 internal/generator       pure TypeScript renderers consuming the model and plan
 internal/codegen         TypeScript syntax, fixed helpers, transport contract, output writer
 examples/                pnpm workspace: proto package plus two Vite React apps
@@ -144,31 +149,52 @@ const users = createUserService(send);
 const user = await users.GetUser({ id: "42" });
 ```
 
-The transport is a plain function type, so auth, retries, logging, a different
-HTTP library or a test double are just another implementation. No shared runtime
-module is generated or imported; the identical type declarations in each
-generated file are structural and interchangeable. If application code wants to
-name them, it can import `HttpRequest`/`HttpRequestOptions` from any generated
-file or declare the same shape locally.
+For files with only unary methods, the transport is a plain function type, so
+auth, retries, logging, a different HTTP library or a test double are just
+another implementation. A file that generates streaming methods declares
+`HttpRequest` as that same function type and `StreamingHttpRequest` as an
+interface extending it with `serverStream` and `duplexStream`; unary methods keep
+taking `HttpRequest`, while streaming methods and factories that expose one take
+`StreamingHttpRequest`. The transport is still injected and application code
+supplies it. No shared runtime module is generated or imported; the identical
+type declarations in each generated file are structural and interchangeable. If
+application code wants to name them, it can import `HttpRequest` /
+`StreamingHttpRequest` / `HttpRequestOptions` from any generated file or declare
+the same shape locally.
 
 Because the helpers share the file with the proto declarations, a message or enum
-named `HttpRequest`, `HttpRequestOptions`, `HttpCallOptions`, `JsonValue` or
+named `HttpRequest`, `StreamingHttpRequest`, `HttpRequestOptions`,
+`HttpCallOptions`, `ServerStream`, `DuplexStream`, `JsonValue` or
 `encodePathSegments` is a generation error rather than a duplicate declaration
-that fails later in `tsc`.
+that fails later in `tsc`. The same check rejects TypeScript keywords, type
+keywords such as `string`, and declarations that would shadow a global the file
+uses (`Record`, `Promise`, `String`, `Object`, `JSON`, `URLSearchParams`,
+`Error`, `encodeURIComponent`).
 
 ### HTTP rule semantics
 
 - **Path variables** are interpolated with `encodeURIComponent`. A multi-segment
   variable (`{name=shippers/*}`) is encoded segment by segment so its slashes
-  stay literal.
+  stay literal. A path variable must be a scalar, an enum other than
+  `google.protobuf.NullValue`, or an inlinable `Timestamp`, `Duration`,
+  `FieldMask` or wrapper type. Repeated fields, maps, ordinary messages, `Any`,
+  `Struct`, `Value`, `ListValue`, `Empty` and `HttpBody` are rejected at
+  generation time instead of producing a URL the gateway cannot parse.
 - **Query parameters** are appended explicitly to a `URLSearchParams`. Nested
   fields use dotted names (`filter.status`), repeated fields repeat the key
   (`ids=1&ids=2`), and maps use the bracket form the gateway parses
   (`labels[key]=value`). Only `null`/`undefined` are omitted, so `0`, `false`
-  and `""` still reach the server.
+  and `""` still reach the server. `Timestamp`, `Duration`, `FieldMask`, `Struct`,
+  `Value` and wrapper fields are sent as query leaves. Request fields the gateway
+  cannot parse from a query parameter (repeated message fields, maps with
+  message values, recursive message fields, and `Any`, `ListValue`, `Empty` or
+  `HttpBody` fields) are not sent, and the generated method carries a comment
+  naming the dropped field and the reason.
 - **`body: "*"`** sends the whole request; **`body: "field"`** sends that field.
   A field bound to the path or the body is not also emitted as a query
-  parameter.
+  parameter. When the request type itself is an inlined well-known type, only
+  `body: "*"` or a route binding no fields is representable; path, query and
+  body-field bindings are generation errors.
 - **`response_body`** changes the resolved type: the HTTP body is the field, not
   the wrapper message.
 - **`additional_bindings`** become extra methods named `<method>Binding2`,
@@ -178,9 +204,69 @@ Every method carries its proto leading comment as JSDoc.
 
 ### Streaming
 
-Streaming RPCs are not generated in v1. Server-streaming, client-streaming and
-bidirectional methods are skipped and leave a comment in the generated file.
-`streaming=error` turns the skip into a generation error instead.
+Server-streaming and bidirectional streaming RPCs with a `google.api.http`
+annotation are generated by default, following the shape used by
+`protoc-gen-typescript-http`:
+
+```ts
+export interface ServerStream<T> {
+  onEvent(listener: (data: T) => void): () => void;
+  onError(handler: (error: Error) => void): void;
+  close(): void;
+}
+
+export interface DuplexStream<TIn, TOut> extends ServerStream<TOut> {
+  send(data: TIn): void;
+}
+
+export type HttpRequest = <T>(options: HttpRequestOptions) => Promise<T>;
+
+export interface StreamingHttpRequest extends HttpRequest {
+  serverStream<T>(options: HttpRequestOptions): ServerStream<T>;
+  duplexStream<TIn, TOut>(options: HttpRequestOptions): DuplexStream<TIn, TOut>;
+}
+
+export interface ChatService {
+  Watch(request: WatchRequest, options?: HttpCallOptions): ServerStream<Event>;
+  Chat(request: ChatRequest, options?: HttpCallOptions): DuplexStream<ChatMessage, ChatResponse>;
+}
+
+export function createChatService(send: StreamingHttpRequest): ChatService {
+  // ...
+}
+```
+
+A streaming method returns its stream handle synchronously and calls
+`send.serverStream` or `send.duplexStream` with the same URL, query and body
+options as a unary method. A bidirectional method whose route has no path
+variable, query field or body omits the `request` parameter, because all messages
+are sent with `stream.send(...)`. `response_body` applies to streamed messages
+the same way it applies to unary responses.
+
+The generator does not emit an SSE or WebSocket runtime: the transport
+implementation decides how to deliver events and send messages. Client-streaming
+only RPCs have no grpc-gateway HTTP route and are always skipped with a comment.
+`streaming=skip` skips every streaming RPC with a comment; `streaming=error`
+makes any streaming RPC a generation error.
+
+### Emitted declarations
+
+When a client is generated, a proto file that declares services emits only the
+messages and enums reachable from generated HTTP methods: each method's request
+message, its response type (`response_body` selects a field, otherwise the
+output message), and their transitive field types. Unannotated, skipped and
+client-streaming-only RPCs contribute no roots, so their request/response
+messages are omitted unless a generated method still references them.
+
+Reachability is computed across all files in the request, so a type in another
+generated proto that an HTTP method references stays in that file. Proto files
+with no services are treated as shared type modules and keep every declaration,
+and the types those declarations reference in service files stay there too.
+`client_style=none` also keeps every declaration and does not parse HTTP rules.
+
+A referenced proto that is neither generated in the same request nor mapped with
+`M<proto>=<module>` is a generation error, so the output never imports a file
+that does not exist.
 
 ## Types
 
@@ -207,8 +293,8 @@ set".
 | --- | --- | --- |
 | `client_style` | `factory` | `factory`, `functions` or `none` |
 | `additional_bindings` | `methods` | `methods` emits one method per binding; `ignore` keeps only the primary |
-| `strict_http` | `false` | error on an RPC without a `google.api.http` rule |
-| `streaming` | `skip` | `skip` leaves a comment; `error` fails generation |
+| `strict_http` | `false` | error on an RPC without a `google.api.http` rule, checked before streaming and client-streaming skips |
+| `streaming` | `generate` | `generate` emits server and bidi streaming; `skip` leaves a comment; `error` fails generation |
 | `import_extension` | (empty) | extension appended to relative imports |
 | `use_proto_names` | `false` | emit proto field names instead of `json_name` |
 | `long_type` | `string` | `string` or `number` for 64-bit integers |
@@ -216,7 +302,7 @@ set".
 | `enum_style` | `union` | `union`, `const` or `enum` |
 | `oneof_style` | `union` | `union` or `flat` |
 | `emit_comments` | `true` | render proto leading comments as JSDoc |
-| `M<proto>=<module>` | none | map an external proto to a module specifier |
+| `M<proto>=<module>` | none | map an external proto to a module specifier; overrides the skip list |
 
 `client_style=functions` emits standalone functions whose first parameter is the
 transport:
@@ -240,7 +326,8 @@ For `M<proto>=<module>`, the external module must export each mapped type under
 the same TypeScript name this plugin would give it (`Outer_Inner` for nested
 types): imports are namespace-qualified (`x.TypeName`), and the mapping only
 replaces the module specifier, not the type names. Mappings are read from the
-raw request parameter before protogen sees (and consumes) them.
+raw request parameter before protogen sees (and consumes) them, and an explicit
+mapping overrides the default skip list for that proto.
 
 ### Oneof
 
